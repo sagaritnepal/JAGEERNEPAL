@@ -42,6 +42,7 @@ import type { Customer } from '../../types/database.types';
 
 const PHOTO_SLOTS = 3;
 const blankItem = (): BillItemRow => ({ description: '', qty: '1', rate: '' });
+const toPaisa = (amount: number) => Math.round(amount * 100) / 100;
 
 export default function ResellerRequestDetailsScreen() {
   const { n, category, action } = useLocalSearchParams<{ n?: string; category?: string; action?: string }>();
@@ -110,11 +111,14 @@ function ResellerRequestDetails() {
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [photos, setPhotos] = useState<(string | null)[]>(Array(PHOTO_SLOTS).fill(null));
   const [notes, setNotes] = useState('');
-  const [quotedPrice, setQuotedPrice] = useState('');
-  // What the job is for: the product(s) to fit or supply and the service charge. The technician sees
-  // these and starts completing the job from them, instead of working out the product on site.
+  // What the job is for: the product(s) to fit or supply and the service charge. Their total is the job's
+  // price. The technician sees these and starts completing the job from them, instead of working out the
+  // product on site.
   const [jobItems, setJobItems] = useState<BillItemRow[]>([blankItem()]);
   const [serviceCharge, setServiceCharge] = useState('');
+  // What the products and service charge came to when an edited job opened. Until that total changes, the
+  // job keeps the price it already has.
+  const loadedTotal = useRef(0);
   const [repeatOfId, setRepeatOfId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // The reseller's own stock, so a product can be picked (name and price together) instead of typed
@@ -151,14 +155,17 @@ function ResellerRequestDetails() {
     const lng = editRequest.location_data?.longitude;
     setCoords(lat != null && lng != null ? { latitude: lat, longitude: lng } : null);
     setNotes(editRequest.description ?? '');
-    setQuotedPrice(editRequest.quoted_price != null ? String(Number(editRequest.quoted_price)) : '');
     const savedProducts = editRequest.job_products ?? [];
     setJobItems(
       savedProducts.length > 0
         ? savedProducts.map((p) => ({ description: p.name, qty: String(p.quantity), rate: String(p.cost) }))
         : [blankItem()]
     );
-    setServiceCharge(Number(editRequest.service_charge) > 0 ? String(Number(editRequest.service_charge)) : '');
+    // A job priced without any breakdown shows that price as its service charge, so it can still be changed.
+    const savedCharge =
+      Number(editRequest.service_charge) || (savedProducts.length === 0 ? Number(editRequest.quoted_price) || 0 : 0);
+    setServiceCharge(savedCharge > 0 ? String(savedCharge) : '');
+    loadedTotal.current = toPaisa(savedProducts.reduce((sum, p) => sum + p.quantity * p.cost, 0) + savedCharge);
     setExistingPhotos(editRequest.photo_urls ?? []);
     setRepeatOfId(editRequest.repeat_of_request_id ?? null);
     setHydrated(true);
@@ -226,7 +233,10 @@ function ResellerRequestDetails() {
   // The product rows that were actually filled in, and what the plan comes to (products + service charge).
   const namedItems = jobItems.filter((r) => r.description.trim());
   const productsTotal = namedItems.reduce((sum, r) => sum + (Number(r.qty) || 0) * (Number(r.rate) || 0), 0);
-  const planTotal = productsTotal + (parseAmount(serviceCharge) ?? 0);
+  const planTotal = toPaisa(productsTotal + (parseAmount(serviceCharge) ?? 0));
+  const price =
+    editRequest && planTotal === loadedTotal.current ? editRequest.quoted_price : planTotal > 0 ? planTotal : null;
+  const hasPrice = Number(price) > 0;
 
   function updateItem(index: number, row: BillItemRow) {
     setJobItems((prev) => prev.map((r, i) => (i === index ? row : r)));
@@ -259,11 +269,6 @@ function ResellerRequestDetails() {
     }
     if (!address.trim() && !coords) {
       showAlert('Add a location', 'Use your current location or type an address.');
-      return;
-    }
-    const price = parseAmount(quotedPrice);
-    if (quotedPrice.trim() && (price == null || price <= 0)) {
-      showAlert('Invalid price', 'Enter a valid price in NPR, or leave it blank if you don\'t know it yet.');
       return;
     }
     const charge = parseAmount(serviceCharge);
@@ -415,7 +420,8 @@ function ResellerRequestDetails() {
   }
 
   // Only name, date and location are required; everything else (service, phone, time, photos,
-  // notes, price) is optional. A phone that was typed but isn't valid still needs fixing though.
+  // notes, products, service charge) is optional. A phone that was typed but isn't valid still needs
+  // fixing though.
   const missing: string[] = [];
   if (!customerName.trim()) missing.push('customer name');
   if (!address.trim() && !coords) missing.push('location');
@@ -706,10 +712,10 @@ function ResellerRequestDetails() {
             {photos.some(Boolean) && <Text className="mt-2 text-xs text-gray-400">Tap a photo to remove it.</Text>}
           </FormSection>
 
-          {/* zIndex: the product dropdown opens downward and must draw over the Price section below. */}
+          {/* zIndex: the product dropdown opens downward and must draw over what follows it. */}
           <FormSection
             title="Product & service charge"
-            subtitle="Optional — the technician sees these and starts completing the job from them"
+            subtitle="Optional — the total is the job's price, and the technician starts completing the job from these"
             style={{ zIndex: 20, position: 'relative' }}
           >
             <FieldLabel>Product</FieldLabel>
@@ -747,36 +753,19 @@ function ResellerRequestDetails() {
               </View>
             </View>
 
-            {planTotal > 0 && (
-              <View className="mt-3 flex-row items-center gap-2 rounded-lg bg-gray-50 px-3 py-2.5">
-                <Text className="flex-1 text-[12.5px] leading-[18px] text-gray-600">
+            {(planTotal > 0 || hasPrice) && (
+              <View className="mt-3 rounded-lg bg-gray-50 px-3 py-2.5">
+                <Text className="text-[12.5px] leading-[18px] text-gray-600">
                   Products NPR {productsTotal.toLocaleString()} + service NPR {(parseAmount(serviceCharge) ?? 0).toLocaleString()} ={' '}
                   <Text className="font-bold text-gray-900">NPR {planTotal.toLocaleString()}</Text>
                 </Text>
-                {parseAmount(quotedPrice) !== planTotal && (
-                  <Pressable onPress={() => setQuotedPrice(String(planTotal))} hitSlop={6}>
-                    <Text className="text-[12.5px] font-bold text-blue-700">Use as price</Text>
-                  </Pressable>
+                {hasPrice && Number(price) !== planTotal && (
+                  <Text className="mt-1 text-[12.5px] leading-[18px] text-amber-700">
+                    The job price stays NPR {Number(price).toLocaleString()} until this total is changed.
+                  </Text>
                 )}
               </View>
             )}
-          </FormSection>
-
-          <FormSection title="Price" subtitle="Optional — leave blank to price it later">
-            <View className="flex-row items-center gap-2 rounded-lg border border-gray-300 bg-white px-4">
-              <Text className="text-base font-semibold text-gray-500">NPR</Text>
-              <TextInput
-                value={quotedPrice}
-                onChangeText={setQuotedPrice}
-                placeholder="e.g. 2000"
-                keyboardType="numeric"
-                className="flex-1 py-3 text-base"
-              />
-            </View>
-            <Text className="mt-2 text-xs leading-5 text-gray-400">
-              This is your own customer, so the price is yours to agree with them - you can assign a technician
-              straight away.
-            </Text>
           </FormSection>
         </View>
       </ScrollView>
@@ -812,7 +801,7 @@ function ResellerRequestDetails() {
               ? missingText
               : editRequest
                 ? 'Changes save to this job only'
-                : quotedPrice.trim()
+                : hasPrice
                   ? 'Ready to assign a technician'
                   : 'You can add a price later'}
           </Text>
