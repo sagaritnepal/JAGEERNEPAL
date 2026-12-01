@@ -15,7 +15,7 @@ still shows in the app's bell and list.
 
 ## One-time setup
 
-1. **Database** - run `supabase/migrations/0084_push_notifications.sql` in the Supabase SQL Editor.
+1. **Database** - run `supabase/migrations/00841_push_notifications.sql` in the Supabase SQL Editor.
    It turns on the `pg_net` extension; if it says it could not, enable it under
    Database > Extensions.
 2. **Deploy the function** (from the project folder). It is called by the database, not by a
