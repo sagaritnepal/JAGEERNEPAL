@@ -1277,30 +1277,30 @@ function LedgerList({ basePath }: { basePath: string }) {
           ),
       },
       {
-        // The part of the balance that is money coming in (green), blank when it runs the other way.
+        // What is still due, in the same columns as a party's page: Debit (In) is what came in and is not paid for,
+        // Credit (Out) what went out and is not paid for.
         key: 'receivable',
         label: 'Debit (In)',
         width: 105,
         align: 'right',
         render: (d) =>
-          d.status === 'receivable' ? (
+          d.status === 'payable' ? (
             <Text className="text-[12.5px] font-bold" style={{ color: LEDGER_TONE.receivable.text }}>
-              {bookMoney(d.balance)}
+              {bookMoney(-d.balance)}
             </Text>
           ) : (
             <Text className="text-[12.5px] text-gray-300">—</Text>
           ),
       },
       {
-        // The part of the balance that is money going out (red), blank when it runs the other way.
         key: 'payable',
         label: 'Credit (Out)',
         width: 105,
         align: 'right',
         render: (d) =>
-          d.status === 'payable' ? (
+          d.status === 'receivable' ? (
             <Text className="text-[12.5px] font-bold" style={{ color: LEDGER_TONE.payable.text }}>
-              {bookMoney(-d.balance)}
+              {bookMoney(d.balance)}
             </Text>
           ) : (
             <Text className="text-[12.5px] text-gray-300">—</Text>
@@ -1323,8 +1323,8 @@ function LedgerList({ basePath }: { basePath: string }) {
     const tableFooter = {
       label: `${sortedRows.length} ${sortedRows.length === 1 ? 'party' : 'parties'} · Total`,
       cells: {
-        receivable: total(sum((d) => (d.status === 'receivable' ? d.balance : 0)), LEDGER_TONE.receivable.text),
-        payable: total(sum((d) => (d.status === 'payable' ? -d.balance : 0)), LEDGER_TONE.payable.text),
+        receivable: total(sum((d) => (d.status === 'payable' ? -d.balance : 0)), LEDGER_TONE.receivable.text),
+        payable: total(sum((d) => (d.status === 'receivable' ? d.balance : 0)), LEDGER_TONE.payable.text),
         balance: <PartyBalance position={footerPosition} compact />,
       },
     };

@@ -105,7 +105,7 @@ export function statementHtml(s: StatementData): string {
     <tbody>${rows || '<tr><td colspan="6">No transactions in this period.</td></tr>'}</tbody>
     <tfoot><tr><td colspan="3">Total</td><td class="num">${rs(s.totalDebit)}</td><td class="num">${rs(s.totalCredit)}</td><td class="num">${escapeHtml(drCrText(s.closing))}</td></tr></tfoot>
   </table>
-  <p class="note">Dr = they owe you (receivable). Cr = you owe them (payable). Debit: sales and payments you made out. Credit: payments you received and purchases on credit.</p>
+  <p class="note">Dr = they owe you (receivable). Cr = you owe them (payable). Debit: money or goods that came in. Credit: what went out.</p>
   </body></html>`;
 }
 

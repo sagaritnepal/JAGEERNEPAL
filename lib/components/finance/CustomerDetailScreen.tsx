@@ -1473,8 +1473,8 @@ function CustomerDetail({ id, basePath }: { id: string; basePath: string }) {
       periodLabel: 'All dates',
       printedOn: toBsHistoryLabel(today),
       opening: totals.opening,
-      totalDebit: totals.debit,
-      totalCredit: totals.credit,
+      totalDebit: totals.credit,
+      totalCredit: totals.debit,
       closing: totals.closing,
       summary: [
         ...(totals.hasCustomer ? [{ label: 'Total sales', value: `NPR ${formatMoney(sides.billed)}` }, { label: 'Total payments', value: `NPR ${formatMoney(sides.received)}` }] : []),
@@ -1488,8 +1488,9 @@ function CustomerDetail({ id, basePath }: { id: string; basePath: string }) {
           adDate: l.day,
           description: [l.label, l.detail].filter(Boolean).join(' - '),
           reference: l.reference,
-          debit: l.debit,
-          credit: l.credit,
+          // the statement's columns read as the screen's: Debit is what came in, Credit what went out
+          debit: l.credit,
+          credit: l.debit,
           balance: l.balance,
         })),
     };
@@ -1573,8 +1574,8 @@ function CustomerDetail({ id, basePath }: { id: string; basePath: string }) {
       <Text className="text-[12.5px] text-gray-300">—</Text>
     );
   const moneyColumns: BookColumn<HistoryRow>[] = [
-    { key: 'receivable', label: 'Debit (In)', width: 110, align: 'right', render: (row) => cashFig(row.info ? 0 : row.debit, MONEY.in.text) },
-    { key: 'payable', label: 'Credit (Out)', width: 110, align: 'right', render: (row) => cashFig(row.info ? 0 : row.credit, MONEY.out.text) },
+    { key: 'receivable', label: 'Debit (In)', width: 110, align: 'right', render: (row) => cashFig(row.info ? 0 : row.credit, MONEY.in.text) },
+    { key: 'payable', label: 'Credit (Out)', width: 110, align: 'right', render: (row) => cashFig(row.info ? 0 : row.debit, MONEY.out.text) },
     {
       key: 'balance',
       label: 'Balance',
@@ -1879,8 +1880,8 @@ function VehicleTable({
             </View>
           ),
         },
-        { key: 'receivable', label: 'Debit (In)', width: 110, align: 'right', render: (g) => fig(receivable(g), MONEY.in.text) },
-        { key: 'payable', label: 'Credit (Out)', width: 110, align: 'right', render: (g) => fig(payable(g), MONEY.out.text) },
+        { key: 'receivable', label: 'Debit (In)', width: 110, align: 'right', render: (g) => fig(payable(g), MONEY.in.text) },
+        { key: 'payable', label: 'Credit (Out)', width: 110, align: 'right', render: (g) => fig(receivable(g), MONEY.out.text) },
         {
           key: 'balance',
           label: 'Balance',
@@ -1922,8 +1923,8 @@ function VehicleTable({
         label: `${groups.length} ${groups.length === 1 ? 'line' : 'lines'} · Total`,
         cells: full
           ? {
-              receivable: fig(sum(receivable), MONEY.in.text),
-              payable: fig(sum(payable), MONEY.out.text),
+              receivable: fig(sum(payable), MONEY.in.text),
+              payable: fig(sum(receivable), MONEY.out.text),
               balance: <PartyBalance position={partyPosition({ receivable: sum(receivable), payable: sum(payable) })} compact />,
             }
           : (() => {
