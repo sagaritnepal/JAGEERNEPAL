@@ -1,0 +1,57 @@
+# Builds the web app and publishes the finished files to the `hostinger` branch.
+# Hostinger (Git deploy of that branch) serves them at https://jageernepal.com
+#
+# Uses the same two secrets as the Android build:
+#   EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY
+#
+# The branch holds ONLY the built files (index.html, _expo/, assets/, .htaccess). Never edit it by hand.
+
+name: Web build for Hostinger
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - 'supabase/**'
+      - 'finance-port/**'
+      - '**/*.md'
+      - '.impeccable/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-hostinger
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: '1'
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Build the web app
+        run: npx expo export -p web
+      - name: Add the Hostinger server rules
+        run: cp deploy/hostinger.htaccess dist/.htaccess
+      - name: Check the build is not empty
+        run: test -f dist/index.html && ls dist | head -20
+      - name: Publish to the hostinger branch
+        run: |
+          cd dist
+          git init -q -b hostinger
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Web build from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" hostinger
