@@ -23,6 +23,7 @@ on:
       - 'finance-port/**'
       - '**/*.md'
       - '.impeccable/**'
+      - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
 permissions:
