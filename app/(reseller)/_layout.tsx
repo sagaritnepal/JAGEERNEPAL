@@ -58,8 +58,6 @@ const NAV_ITEMS: WebNavItem[] = [
   { href: '/(reseller)/dashboard', label: 'Marketplace', icon: 'bag' },
   { href: '/(reseller)/requests', label: 'Requests', icon: 'clipboard' },
   { href: '/(reseller)/inventory', label: 'Inventory', icon: 'cube' },
-  { href: '/(reseller)/marketing', label: 'Marketing', icon: 'megaphone' },
-  { href: '/(reseller)/website', label: 'Website', icon: 'globe' },
   {
     href: '/(reseller)/finance',
     label: 'Finance',
@@ -86,8 +84,6 @@ const MAIN_WIDE_ROUTES = [
   '/dashboard',
   '/shop',
   '/requests',
-  '/marketing',
-  '/website',
   '/wholesale',
   '/quotation',
   '/profile',
@@ -160,13 +156,6 @@ export default function ResellerLayout() {
             title: 'Inventory',
             tabBarLabel: 'Inventory',
             tabBarIcon: ({ color, focused }) => <TabIcon name="cube" color={color} focused={focused} />,
-          }}
-        />
-        <Tabs.Screen
-          name="marketing"
-          options={{
-            title: 'Marketing',
-            tabBarIcon: ({ color, focused }) => <TabIcon name="megaphone" color={color} focused={focused} />,
           }}
         />
         <Tabs.Screen
@@ -251,7 +240,6 @@ export default function ResellerLayout() {
         <Tabs.Screen name="report" options={{ href: null, title: 'Report' }} />
         <Tabs.Screen name="balance-sheet" options={{ href: null, title: 'Balance Sheet' }} />
         <Tabs.Screen name="staff" options={{ href: null, title: 'Staff & Access' }} />
-        <Tabs.Screen name="website" options={{ href: null, title: 'Website' }} />
         <Tabs.Screen name="daybook" options={{ href: null, title: 'Day Book' }} />
       </Tabs>
   );
