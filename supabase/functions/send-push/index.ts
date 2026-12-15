@@ -25,7 +25,7 @@ import {
   type PushSubscriptionRow,
 } from '../_shared/push.ts';
 
-const SITE = 'https://jageer-nepal.vercel.app';
+const SITE = 'https://jageernepal.com';
 // A notification this old is not worth a buzz any more (and the id is not a secret).
 const MAX_AGE_MS = 10 * 60 * 1000;
 
