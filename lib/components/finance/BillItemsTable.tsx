@@ -90,6 +90,12 @@ export const BillItemsTable = forwardRef<BillItemsTableHandle, Props>(function B
 ) {
   const inputRefs = useRef<Record<string, TextInput | null>>({});
   const [focusedCell, setFocusedCell] = useState<{ index: number; col: Col } | null>(null);
+  // The columns need about 520px before the item name even starts. On a narrower card (a phone) each row
+  // wraps instead: HS code, the item name, then Qty and Rate, each on its own line.
+  const [width, setWidth] = useState(0);
+  const compact = width > 0 && width < 600;
+  const compactLabel = (text: string) =>
+    compact ? <Text className="px-2.5 text-[10px] font-semibold text-gray-500">{text}</Text> : null;
 
   useImperativeHandle(ref, () => ({
     // Starts at the first cell drawn - the HS code.
@@ -204,6 +210,7 @@ export const BillItemsTable = forwardRef<BillItemsTableHandle, Props>(function B
 
   return (
     <View
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       className="rounded-2xl border border-gray-200 bg-white"
       // zIndex: react-native-web gives every View its own stacking context, so
       // without it the typeahead list would paint under whatever follows the card.
@@ -219,7 +226,10 @@ export const BillItemsTable = forwardRef<BillItemsTableHandle, Props>(function B
         </Text>
       </View>
 
-      <View className="flex-row items-center border-y border-gray-200 bg-gray-50 px-2 py-2">
+      <View
+        className="flex-row items-center border-y border-gray-200 bg-gray-50 px-2 py-2"
+        style={compact ? { display: 'none' } : undefined}
+      >
         <Text className="text-center text-[11px] font-bold capitalize tracking-wider text-gray-500" style={{ width: 36 }}>
           #
         </Text>
@@ -249,13 +259,17 @@ export const BillItemsTable = forwardRef<BillItemsTableHandle, Props>(function B
           <View
             key={index}
             className="flex-row items-center border-b border-gray-100 px-2 py-0.5"
-            style={{ backgroundColor: rowFocused ? `${accent}0D` : 'transparent', zIndex: rowFocused ? 5 : 0 }}
+            style={[
+              { backgroundColor: rowFocused ? `${accent}0D` : 'transparent', zIndex: rowFocused ? 5 : 0 },
+              compact ? { flexWrap: 'wrap', alignItems: 'flex-end', paddingVertical: 8 } : null,
+            ]}
           >
-            <Text className="text-center text-[13px] font-semibold text-gray-400" style={{ width: 36 }}>
+            <Text className="text-center text-[13px] font-semibold text-gray-400" style={compact ? { display: 'none' } : { width: 36 }}>
               {index + 1}
             </Text>
 
-            <View style={{ width: 110 }}>
+            <View style={compact ? { width: '100%' } : { width: 110 }}>
+              {compactLabel('HS code')}
               <TextInput
                 ref={(el) => {
                   inputRefs.current[`${index}:3`] = el;
@@ -274,7 +288,8 @@ export const BillItemsTable = forwardRef<BillItemsTableHandle, Props>(function B
               />
             </View>
 
-            <View style={{ flex: 1, minWidth: 0 }}>
+            {/* zIndex: the suggestion list opens downward, over the line below. */}
+            <View style={compact ? { width: '100%', zIndex: 2 } : { flex: 1, minWidth: 0 }}>
               <SuggestInput
                 value={row.description}
                 onChangeText={(v) => onUpdate(index, { ...row, description: v })}
@@ -321,7 +336,8 @@ export const BillItemsTable = forwardRef<BillItemsTableHandle, Props>(function B
               />
             </View>
 
-            <View style={{ width: 90 }}>
+            <View style={compact ? { width: 64 } : { width: 90 }}>
+              {compactLabel('Qty')}
               <TextInput
                 ref={(el) => {
                   inputRefs.current[`${index}:1`] = el;
@@ -341,7 +357,8 @@ export const BillItemsTable = forwardRef<BillItemsTableHandle, Props>(function B
               />
             </View>
 
-            <View style={{ width: 120 }}>
+            <View style={compact ? { flex: 1, minWidth: 0 } : { width: 120 }}>
+              {compactLabel('Rate')}
               <TextInput
                 ref={(el) => {
                   inputRefs.current[`${index}:2`] = el;
@@ -363,13 +380,19 @@ export const BillItemsTable = forwardRef<BillItemsTableHandle, Props>(function B
 
             <Text
               className={`px-2.5 text-right text-sm font-bold ${amount > 0 ? 'text-gray-900' : 'text-gray-300'}`}
-              style={{ width: 130 }}
+              style={compact ? { display: 'none' } : { width: 130 }}
               numberOfLines={1}
             >
               {amount > 0 ? amount.toLocaleString() : '—'}
             </Text>
 
-            <View style={{ width: 36, alignItems: 'center' }}>
+            <View
+              style={
+                compact
+                  ? { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }
+                  : { width: 36, alignItems: 'center' }
+              }
+            >
               {!blank && (
                 <Pressable
                   onPress={() => onRemove(index)}

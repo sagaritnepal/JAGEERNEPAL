@@ -42,6 +42,7 @@ import { useMyEmployees } from '../../../lib/hooks/useTechnicianEmployment';
 import { distanceKm } from '../../../lib/utils/distance';
 import { jobAmountDue } from '../../../lib/utils/jobAmount';
 import type { ServiceRequest } from '../../../types/database.types';
+import { BILLING_TYPES } from '../../../lib/components/BillingType';
 
 function money(value: number | null | undefined): string {
   return value != null ? `NPR ${Number(value).toLocaleString()}` : 'Not set';
@@ -115,7 +116,12 @@ function JobHero({
       icon={<CategoryBadge category={request.issue_type} size={wide ? 56 : 46} />}
       title={request.issue_type}
       pill={pill}
-      subtitle={request.origin === 'app' ? 'App customer' : 'Your own customer'}
+      subtitle={[
+        request.billing_type && request.billing_type !== 'paid' ? `${BILLING_TYPES[request.billing_type].label} job` : null,
+        request.origin === 'app' ? 'App customer' : 'Your own customer',
+      ]
+        .filter(Boolean)
+        .join(' · ')}
       amount={amount}
       amountLabel={amountLabel}
       facts={[

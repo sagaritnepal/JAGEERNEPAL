@@ -143,6 +143,8 @@ export type PaymentStatus = 'unpaid' | 'partial' | 'paid';
 export type PaymentMethod = 'cash' | 'online';
 export type HoldStatus = 'none' | 'requested' | 'on_hold';
 
+export type BillingType = 'paid' | 'warranty' | 'amc';
+
 export interface ServiceRequest {
   id: string;
   client_id: string;
@@ -201,6 +203,9 @@ export interface ServiceRequest {
   /** The service charge the reseller set on the job (migration 0115) - what the technician's labor
    * line starts from. */
   service_charge?: number | null;
+  /** Paid by the customer, a warranty repair, or covered by an AMC (migration 0129). Missing until
+   * that migration has been run. */
+  billing_type?: BillingType;
   created_at: string;
   updated_at: string;
   /** Offered to the whole team: any of this reseller's employees can take

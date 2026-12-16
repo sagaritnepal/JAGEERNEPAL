@@ -26,6 +26,7 @@ import { showAlert, getErrorMessage } from '../../lib/utils/alert';
 import { formatScheduledWhen } from '../../lib/utils/scheduledTime';
 import { Appear, JobCardSkeleton, PressScale, Pulse, Rise } from '../../lib/components/Motion';
 import type { ServiceRequest } from '../../types/database.types';
+import { BillingTypeBadge } from '../../lib/components/BillingType';
 
 function StatusPill({ status }: { status: ServiceRequest['status'] }) {
   const style = STATUS_STYLES[status];
@@ -54,6 +55,7 @@ function WorkDetails({ item }: { item: ServiceRequest }) {
             <Ionicons name="calendar-outline" size={11} color="#9CA3AF" /> Scheduled {formatScheduledWhen(item.scheduled_date, item.scheduled_time)}
           </Text>
         )}
+        <BillingTypeBadge type={item.billing_type} />
         {item.location_data?.address && (
           <Text className="text-xs text-gray-500" numberOfLines={1}>
             <Ionicons name="location-outline" size={11} color="#9CA3AF" /> {item.location_data.address}

@@ -42,6 +42,7 @@ import {
 } from '../../lib/components/requests/JobTable';
 import { useRequestsStageStore } from '../../lib/hooks/useRequestsStage';
 import type { BusinessTransaction, JobCard, Order, Product, ServiceRequest } from '../../types/database.types';
+import { BillingTypeBadge } from '../../lib/components/BillingType';
 
 // "My Jobs" mixed every status (and payment state) into one flat list, so it
 // was hard to tell what actually needed attention. Group by pipeline stage
@@ -194,6 +195,8 @@ type JobRowData = {
   /** When the job started and ended and how long it took - shown under the progress. */
   timeDetails?: string[];
   tag: Tag;
+  /** Marks a warranty or AMC job. */
+  billingType?: ServiceRequest['billing_type'];
   amount: number | null;
   /** Set when the reseller can change this job's price from the table; saves the new amount. */
   onEditAmount?: (amount: number) => Promise<void>;
@@ -444,6 +447,7 @@ function JobRowView({ data, stage, wide }: { data: JobRowData; stage: Stage; wid
           {data.icon}
           <View style={{ flex: 1, gap: 1, ...cell }}>
             <Text className="text-[13px] font-bold text-gray-900">{data.title}</Text>
+            <BillingTypeBadge type={data.billingType} />
             {data.lines?.map((line) => (
               <Text key={line} className="text-[11px] text-gray-600">
                 {line}
@@ -525,6 +529,7 @@ function JobRowView({ data, stage, wide }: { data: JobRowData; stage: Stage; wid
             <Text className="flex-1 text-[14.5px] font-bold leading-5 text-gray-900">{data.title}</Text>
             <ManageButtons data={data} />
           </View>
+          <BillingTypeBadge type={data.billingType} />
           <Text className="text-[13px] text-gray-600" numberOfLines={1}>
             {data.who}
           </Text>
@@ -720,6 +725,7 @@ function RequestJobRow({
         sn,
         icon: <CategoryBadge category={item.issue_type} size={wide ? 30 : 44} />,
         title: item.issue_type,
+        billingType: item.billing_type,
         who: customerName,
         customerPhone,
         technician: technicianProfile?.full_name ?? null,

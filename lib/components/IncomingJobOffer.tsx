@@ -10,6 +10,7 @@ import { CategoryBadge } from './CategoryBadge';
 import { useWideDetail } from './detail/DetailLayout';
 import { showAlert, getErrorMessage } from '../utils/alert';
 import { formatScheduledWhen } from '../utils/scheduledTime';
+import { BillingTypeBadge } from './BillingType';
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
@@ -211,6 +212,7 @@ export function IncomingJobOffer({ technicianId }: { technicianId: string | unde
               <Text className="text-[15px] font-bold text-gray-900" numberOfLines={2}>
                 {offer.issue_type}
               </Text>
+              <BillingTypeBadge type={offer.billing_type} />
               {!!reseller && (
                 <Text className="text-xs text-gray-500" numberOfLines={1}>
                   From {reseller.business_name || reseller.full_name}

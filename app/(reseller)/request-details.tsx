@@ -38,7 +38,8 @@ import { ledgerNameKey } from '../../lib/utils/ledgerName';
 import { parseAmount, digitsInput, decimalInput } from '../../lib/utils/number';
 import { BillItemsTable, type BillItemRow } from '../../lib/components/finance/BillItemsTable';
 import { useItemStock } from '../../lib/hooks/useItemStock';
-import type { Customer } from '../../types/database.types';
+import type { BillingType, Customer } from '../../types/database.types';
+import { BILLING_TYPES, BillingTypeBadge } from '../../lib/components/BillingType';
 
 const PHOTO_SLOTS = 3;
 const blankItem = (): BillItemRow => ({ description: '', qty: '1', rate: '' });
@@ -116,6 +117,8 @@ function ResellerRequestDetails() {
   // product on site.
   const [jobItems, setJobItems] = useState<BillItemRow[]>([blankItem()]);
   const [serviceCharge, setServiceCharge] = useState('');
+  // Who the job is charged to. Warranty and AMC jobs are tagged wherever the job is listed.
+  const [billingType, setBillingType] = useState<BillingType>('paid');
   // What the products and service charge came to when an edited job opened. Until that total changes, the
   // job keeps the price it already has.
   const loadedTotal = useRef(0);
@@ -155,6 +158,7 @@ function ResellerRequestDetails() {
     const lng = editRequest.location_data?.longitude;
     setCoords(lat != null && lng != null ? { latitude: lat, longitude: lng } : null);
     setNotes(editRequest.description ?? '');
+    setBillingType(editRequest.billing_type ?? 'paid');
     const savedProducts = editRequest.job_products ?? [];
     setJobItems(
       savedProducts.length > 0
@@ -238,6 +242,14 @@ function ResellerRequestDetails() {
     editRequest && planTotal === loadedTotal.current ? editRequest.quoted_price : planTotal > 0 ? planTotal : null;
   const hasPrice = Number(price) > 0;
 
+  // A warranty or AMC job that should cost the customer nothing: clears the service charge and the
+  // product rates (the products themselves stay, so the technician still knows what to fit).
+  function makeNoCharge() {
+    setServiceCharge('');
+    setJobItems((prev) => prev.map((r) => ({ ...r, rate: '' })));
+    loadedTotal.current = -1;
+  }
+
   function updateItem(index: number, row: BillItemRow) {
     setJobItems((prev) => prev.map((r, i) => (i === index ? row : r)));
   }
@@ -293,6 +305,9 @@ function ResellerRequestDetails() {
             service_charge: charge ?? 0,
           }
         : {};
+    // Same rule, so ordinary jobs still save on a database without this column yet.
+    const billing =
+      billingType !== 'paid' || (editRequest && 'billing_type' in editRequest) ? { billing_type: billingType } : {};
     // Service is optional now - fall back to a placeholder so issue_type (not-null in the
     // database) still gets a value, and still parses back into category/action on edit.
     const issueType = service ? `${category} - ${action}` : 'General - Not specified';
@@ -337,6 +352,7 @@ function ResellerRequestDetails() {
             photo_urls: [...existingPhotos, ...photoUrls],
             repeat_of_request_id: validRepeatOfId,
             ...plan,
+            ...billing,
           } as any,
         });
         saved = true;
@@ -402,13 +418,20 @@ function ResellerRequestDetails() {
         photo_urls: photoUrls,
         repeat_of_request_id: validRepeatOfId,
         ...plan,
+        ...billing,
       });
 
       saved = true;
       showAlert('Request submitted', 'Assign a technician from the Requests tab whenever you’re ready.');
       router.replace(returnPath);
     } catch (err) {
-      showAlert('Something went wrong', getErrorMessage(err));
+      const message = getErrorMessage(err);
+      showAlert(
+        'Something went wrong',
+        message.includes('billing_type')
+          ? 'Warranty and AMC jobs need a database update (migration 0129) that has not been run yet.'
+          : message
+      );
     } finally {
       // Only a failed save can be tried again; a saved one leaves the form locked while the page navigates away,
       // so a late second press cannot create the same job twice.
@@ -556,7 +579,14 @@ function ResellerRequestDetails() {
       <ScrollView
         className="flex-1"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: isWideWeb ? 32 : 16, paddingTop: isWideWeb ? 24 : 16, paddingBottom: 24 }}
+        contentContainerStyle={{
+          padding: isWideWeb ? 32 : 16,
+          paddingTop: isWideWeb ? 24 : 16,
+          paddingBottom: 24,
+          width: '100%',
+          maxWidth: 960,
+          alignSelf: 'center',
+        }}
       >
         {!!editRequest && (
           <View className="mb-3 flex-row items-center gap-2 rounded-lg bg-blue-50 px-3 py-2">
@@ -568,16 +598,15 @@ function ResellerRequestDetails() {
         )}
         <ServiceDropdown value={service} onChange={setService} />
 
-        <View
-          className={`rounded-2xl border border-gray-200 bg-white ${isWideWeb ? 'p-5' : 'p-4'}`}
-          style={{ zIndex: customerListOpen ? 50 : 0 }}
-        >
           <FormSection
+            icon="person-outline"
             title="Who is it for?"
             subtitle="Saved customer or phone contact"
-            first
+            wide={isWideWeb}
             style={{ zIndex: customerListOpen ? 50 : 0, position: 'relative' }}
           >
+            <View className={isWideWeb ? 'flex-row items-start' : ''} style={{ gap: 12, zIndex: 10 }}>
+            <View style={isWideWeb ? { flex: 3, zIndex: 10 } : { zIndex: 10 }}>
             <FieldLabel required>Customer name</FieldLabel>
             <SuggestInput
               value={customerName}
@@ -606,6 +635,8 @@ function ResellerRequestDetails() {
               adornmentWidth={customerId ? 110 : 0}
             />
 
+            </View>
+            <View style={isWideWeb ? { flex: 2 } : undefined}>
             <FieldLabel>Customer phone</FieldLabel>
             <TextInput
               value={customerPhone}
@@ -613,8 +644,15 @@ function ResellerRequestDetails() {
               placeholder="98XXXXXXXX"
               keyboardType="phone-pad"
               maxLength={10}
+              accessibilityLabel="Customer phone"
               className="rounded-lg border border-gray-300 bg-white px-4 py-3 text-base"
+              style={customerPhone && !isValidPhone10(customerPhone) ? { borderColor: '#D97706' } : undefined}
             />
+            {!!customerPhone && !isValidPhone10(customerPhone) && (
+              <Text className="mt-1 text-xs text-amber-700">Enter all 10 digits, or leave it blank.</Text>
+            )}
+            </View>
+            </View>
 
             {repeatCandidates.length > 0 && (
               <View className="mt-3.5 border-t border-gray-100 pt-3.5">
@@ -650,7 +688,12 @@ function ResellerRequestDetails() {
             )}
           </FormSection>
 
-          <FormSection title="Location" subtitle="Seen by the technician before accepting">
+          <FormSection
+            icon="location-outline"
+            title="Location"
+            subtitle="Seen by the technician before accepting"
+            wide={isWideWeb}
+          >
             <FieldLabel required>Location</FieldLabel>
             {isWideWeb ? (
               <View className="flex-row gap-2.5">
@@ -678,7 +721,7 @@ function ResellerRequestDetails() {
             {coords && <View className="mt-2.5"><MapPreview coords={coords} height={140} /></View>}
           </FormSection>
 
-          <FormSection title="When?" subtitle="Seen by the technician before accepting">
+          <FormSection icon="calendar-outline" title="When?" subtitle="Seen by the technician before accepting" wide={isWideWeb}>
             <View className="flex-row gap-2.5">
               <View className="flex-1">
                 <FieldLabel required>Date</FieldLabel>
@@ -691,7 +734,12 @@ function ResellerRequestDetails() {
             </View>
           </FormSection>
 
-          <FormSection title="Show the problem" subtitle={`Optional — up to ${PHOTO_SLOTS} photos and notes help quoting`}>
+          <FormSection
+            icon="camera-outline"
+            title="Show the problem"
+            subtitle={`Optional — up to ${PHOTO_SLOTS} photos and notes help quoting`}
+            wide={isWideWeb}
+          >
             {existingPhotos.length > 0 && (
               <View className="mb-3">
                 <Text className="mb-1.5 text-xs font-medium text-gray-500">Already on this job</Text>
@@ -714,11 +762,18 @@ function ResellerRequestDetails() {
 
           {/* zIndex: the product dropdown opens downward and must draw over what follows it. */}
           <FormSection
-            title="Product & service charge"
+            icon="pricetag-outline"
+            title="Price & job type"
             subtitle="Optional — the total is the job's price, and the technician starts completing the job from these"
+            wide={isWideWeb}
             style={{ zIndex: 20, position: 'relative' }}
           >
-            <FieldLabel>Product</FieldLabel>
+            <FieldLabel>Job type</FieldLabel>
+            <BillingTypePicker value={billingType} onChange={setBillingType} wide={isWideWeb} />
+
+            <View className="mt-4">
+              <FieldLabel>Product</FieldLabel>
+            </View>
             <BillItemsTable
               items={jobItems}
               products={myProducts ?? []}
@@ -753,21 +808,49 @@ function ResellerRequestDetails() {
               </View>
             </View>
 
-            {(planTotal > 0 || hasPrice) && (
-              <View className="mt-3 rounded-lg bg-gray-50 px-3 py-2.5">
-                <Text className="text-[12.5px] leading-[18px] text-gray-600">
-                  Products NPR {productsTotal.toLocaleString()} + service NPR {(parseAmount(serviceCharge) ?? 0).toLocaleString()} ={' '}
-                  <Text className="font-bold text-gray-900">NPR {planTotal.toLocaleString()}</Text>
-                </Text>
-                {hasPrice && Number(price) !== planTotal && (
-                  <Text className="mt-1 text-[12.5px] leading-[18px] text-amber-700">
-                    The job price stays NPR {Number(price).toLocaleString()} until this total is changed.
+            <View
+              accessibilityLiveRegion="polite"
+              className="mt-4 rounded-xl px-4 py-3"
+              style={{ backgroundColor: BILLING_TYPES[billingType].bg }}
+            >
+              <View className="flex-row items-center justify-between" style={{ gap: 12 }}>
+                <View className="flex-1">
+                  <Text className="text-[13px] font-bold" style={{ color: BILLING_TYPES[billingType].fg }}>
+                    {billingType === 'paid' ? 'Job price' : `${BILLING_TYPES[billingType].label} job`}
                   </Text>
-                )}
+                  <Text className="text-xs leading-[17px] text-gray-600">
+                    Products NPR {productsTotal.toLocaleString()} + service NPR{' '}
+                    {(parseAmount(serviceCharge) ?? 0).toLocaleString()}
+                  </Text>
+                </View>
+                <Text className="text-xl font-extrabold text-gray-900" style={{ fontVariant: ['tabular-nums'] }}>
+                  {hasPrice ? `NPR ${Number(price).toLocaleString()}` : billingType === 'paid' ? 'Not set' : 'No charge'}
+                </Text>
               </View>
-            )}
+              {hasPrice && Number(price) !== planTotal && (
+                <Text className="mt-1.5 text-xs leading-[17px] text-amber-800">
+                  The job price stays NPR {Number(price).toLocaleString()} until this total is changed.
+                </Text>
+              )}
+              {billingType !== 'paid' && hasPrice && (
+                <View className="mt-2 flex-row flex-wrap items-center" style={{ gap: 8 }}>
+                  <Text className="flex-1 text-xs leading-[17px] text-gray-700" style={{ minWidth: 180 }}>
+                    The customer will still be charged this amount.
+                  </Text>
+                  <Pressable
+                    onPress={makeNoCharge}
+                    accessibilityRole="button"
+                    className="items-center justify-center rounded-lg border bg-white px-4"
+                    style={{ minHeight: 44, borderColor: BILLING_TYPES[billingType].border }}
+                  >
+                    <Text className="text-sm font-bold" style={{ color: BILLING_TYPES[billingType].fg }}>
+                      Make it no charge
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
           </FormSection>
-        </View>
       </ScrollView>
 
       <View
@@ -790,6 +873,11 @@ function ResellerRequestDetails() {
               </Text>
               {!!customerName && <Text className="text-xs text-gray-500">{customerName}</Text>}
             </View>
+          </View>
+        )}
+        {billingType !== 'paid' && (
+          <View>
+            <BillingTypeBadge type={billingType} />
           </View>
         )}
         <View className="flex-1" style={isWideWeb ? { alignItems: 'flex-end' } : undefined}>
@@ -850,31 +938,85 @@ function FieldLabel({ children, required }: { children: React.ReactNode; require
   );
 }
 
-/** One labeled part of the single request sheet - a hairline above it separates it from the part
- * before, except the first. */
+/** One part of the form on its own card, led by an icon. */
 function FormSection({
+  icon,
   title,
   subtitle,
-  first,
+  wide,
   style,
   children,
 }: {
+  icon: keyof typeof Ionicons.glyphMap;
   title: string;
   subtitle: string;
-  first?: boolean;
-  /** Raises this section's own stacking context above the ones after it - a FormSection has no
-   * explicit zIndex by default, so a dropdown open inside one does not by itself outrank a later
-   * section's content (see the Customer name/Location overlap this fixes). */
+  wide: boolean;
+  /** Raises this card's own stacking context above the ones after it, so a dropdown open inside it
+   * draws over them (see the Customer name/Location overlap this fixes). */
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }) {
   return (
-    <View className={first ? '' : 'mt-5 border-t border-gray-100 pt-5'} style={style}>
-      <View className="mb-3.5">
-        <Text className="text-base font-bold text-gray-900">{title}</Text>
-        <Text className="text-xs text-gray-400">{subtitle}</Text>
+    <View className={`mb-3 rounded-2xl border border-gray-200 bg-white ${wide ? 'p-5' : 'p-4'}`} style={style}>
+      <View className="mb-4 flex-row items-center" style={{ gap: 12 }}>
+        <View className="h-9 w-9 items-center justify-center rounded-xl bg-blue-50">
+          <Ionicons name={icon} size={18} color="#1D4ED8" />
+        </View>
+        <View className="flex-1">
+          <Text className="text-base font-bold text-gray-900" accessibilityRole="header">
+            {title}
+          </Text>
+          <Text className="text-xs text-gray-500">{subtitle}</Text>
+        </View>
       </View>
       {children}
+    </View>
+  );
+}
+
+/** Paid / Warranty / AMC, one of the three. */
+function BillingTypePicker({
+  value,
+  onChange,
+  wide,
+}: {
+  value: BillingType;
+  onChange: (next: BillingType) => void;
+  wide: boolean;
+}) {
+  return (
+    <View className="flex-row" style={{ gap: 8 }} accessibilityRole="radiogroup">
+      {(Object.keys(BILLING_TYPES) as BillingType[]).map((key) => {
+        const t = BILLING_TYPES[key];
+        const on = value === key;
+        return (
+          <Pressable
+            key={key}
+            onPress={() => onChange(key)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={`${t.label}, ${t.hint}`}
+            className={`flex-1 items-center justify-center rounded-xl px-2 py-2.5 ${wide ? 'flex-row' : ''}`}
+            style={{
+              gap: wide ? 10 : 4,
+              minHeight: 64,
+              borderWidth: 2,
+              borderColor: on ? t.border : '#E5E7EB',
+              backgroundColor: on ? t.bg : '#FFFFFF',
+            }}
+          >
+            <Ionicons name={on ? 'checkmark-circle' : t.icon} size={20} color={on ? t.fg : '#6B7280'} />
+            <View className={wide ? '' : 'items-center'}>
+              <Text className="text-sm font-bold" style={{ color: on ? t.fg : '#111827' }}>
+                {t.label}
+              </Text>
+              <Text className="text-[11px] text-gray-500" numberOfLines={1}>
+                {t.hint}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

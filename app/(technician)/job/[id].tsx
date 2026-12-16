@@ -22,6 +22,7 @@ import { formatDuration, formatTimestamp } from '../../../lib/utils/duration';
 import { formatScheduledWhen } from '../../../lib/utils/scheduledTime';
 import { decimalInput } from '../../../lib/utils/number';
 import type { RequestStatus } from '../../../types/database.types';
+import { BillingTypeBadge } from '../../../lib/components/BillingType';
 
 // Ticks once a minute - jobs run from minutes to days, so second-level
 // precision would just cause unnecessary re-renders for no visible benefit.
@@ -389,6 +390,11 @@ function JobCard({ id }: { id: string }) {
         <CategoryBadge category={request.issue_type} />
         <Text className="flex-1 text-2xl font-bold text-gray-900">{request.issue_type}</Text>
       </View>
+      {!!request.billing_type && request.billing_type !== 'paid' && (
+        <View className="mb-3">
+          <BillingTypeBadge type={request.billing_type} />
+        </View>
+      )}
       <Text className="mb-6 text-gray-600">{request.description}</Text>
     </>
   );

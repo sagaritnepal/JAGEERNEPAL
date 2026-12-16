@@ -13,6 +13,7 @@ import { CategoryBadge } from '../../lib/components/CategoryBadge';
 import { formatDuration, formatTimestamp } from '../../lib/utils/duration';
 import { formatScheduledWhen } from '../../lib/utils/scheduledTime';
 import type { ServiceRequest } from '../../types/database.types';
+import { BillingTypeBadge } from '../../lib/components/BillingType';
 
 // Ticks once a minute - jobs run from minutes to days, so second-level
 // precision would just cause unnecessary re-renders for no visible benefit.
@@ -120,6 +121,7 @@ function JobListCard({ item }: { item: ServiceRequest }) {
         <Text className="flex-1 font-semibold text-gray-900">{item.issue_type}</Text>
         <StatusPill status={item.status} />
       </View>
+      <BillingTypeBadge type={item.billing_type} />
       <JobElapsedBadge requestId={item.id} status={item.status} />
       <HoldPill holdStatus={item.hold_status} />
       {item.description && (

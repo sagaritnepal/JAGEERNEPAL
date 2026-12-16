@@ -19,6 +19,7 @@ import { showAlert, getErrorMessage } from '../../lib/utils/alert';
 import { PaymentStatusSheet, PaymentChip } from '../../lib/components/PaymentStatusSheet';
 import { WEB_SIDEBAR_MIN_WIDTH } from '../../lib/components/web/WebSidebarShell';
 import type { ServiceRequest } from '../../types/database.types';
+import { BillingTypeBadge } from '../../lib/components/BillingType';
 
 const BLUE = '#2563EB';
 // A supervisor also handles the money side, so jobs finished but not yet
@@ -202,6 +203,7 @@ export default function TechnicianWorkHub() {
                       </Text>
                     </View>
                     {!!holder && <Text className="text-[11.5px] text-gray-600">{holder}</Text>}
+                    <BillingTypeBadge type={r.billing_type} />
                     <PaymentChip request={r} total={Number(r.quoted_price ?? 0)} />
                     <Text className="text-[11.5px] font-semibold text-gray-700">{money(r.quoted_price)}</Text>
                   </View>

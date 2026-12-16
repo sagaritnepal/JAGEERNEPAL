@@ -45,6 +45,7 @@ import {
 } from './JobTable';
 import { exportWorkPdf, exportWorkXlsx, type WorkRecordRow } from '../../utils/exportWorkRecord';
 import type { Profile, ServiceRequest } from '../../../types/database.types';
+import { BillingTypeBadge } from '../BillingType';
 
 const BLUE = '#2563EB';
 
@@ -242,6 +243,7 @@ function JobCard({ request, footer, compact }: { request: ServiceRequest; footer
               </Text>
             </View>
             {isOverdue(request) && <OverdueChip />}
+            <BillingTypeBadge type={request.billing_type} />
             <Text className="text-[11.5px] font-semibold text-gray-700">{money(request.quoted_price)}</Text>
           </View>
         </View>
@@ -950,6 +952,7 @@ function JobRowCard({
             <Text className="text-[19px] font-bold text-gray-900" style={{ flexShrink: 1, minWidth: 0 }} numberOfLines={lines}>
               {issue.title}
             </Text>
+            <BillingTypeBadge type={r.billing_type} />
           </View>
           {/* On a phone the price would squeeze the title, so it sits under it. */}
           {!roomy && (
@@ -1241,6 +1244,7 @@ function JobCompactRow({
           <Text className="text-[13px] font-bold text-gray-900" numberOfLines={1}>
             {issue.title}
           </Text>
+          <BillingTypeBadge type={r.billing_type} />
           {!!customerRequest && (
             <Text className="text-[11px] text-gray-600" numberOfLines={2}>
               {customerRequest}

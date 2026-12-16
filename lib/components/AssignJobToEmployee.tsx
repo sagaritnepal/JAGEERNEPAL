@@ -13,6 +13,7 @@ import { assignTechnician, showJobSentAlert } from '../utils/assignTechnician';
 import { formatScheduledWhen } from '../utils/scheduledTime';
 import { showAlert, getErrorMessage } from '../utils/alert';
 import type { ServiceRequest } from '../../types/database.types';
+import { BillingTypeBadge } from './BillingType';
 
 const BLUE = '#2563EB';
 const ACTIVE: ServiceRequest['status'][] = ['assigned', 'in_progress'];
@@ -71,6 +72,7 @@ function JobRow({
         <Text className="text-[14.5px] font-bold text-gray-900" numberOfLines={1}>
           {job.issue_type}
         </Text>
+        <BillingTypeBadge type={job.billing_type} />
         <Text className="mt-0.5 text-xs text-gray-600" numberOfLines={1}>
           {who}
           {job.quoted_price != null ? ` · NPR ${Number(job.quoted_price).toLocaleString()}` : ''}

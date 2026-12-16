@@ -19,6 +19,7 @@ import { showAlert, getErrorMessage } from '../../lib/utils/alert';
 import { distanceKm } from '../../lib/utils/distance';
 import { formatMoney } from '../../lib/utils/money';
 import type { ServiceRequest } from '../../types/database.types';
+import { BillingTypeBadge } from '../../lib/components/BillingType';
 
 const BLUE = '#2563EB';
 const INK = '#111827';
@@ -44,6 +45,8 @@ function kmTo(job: ServiceRequest, me: Spot | null): number | null {
 const kmText = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m away` : `${km.toFixed(1)} km away`);
 
 function Price({ job, size = 21 }: { job: ServiceRequest; size?: number }) {
+  if (job.billing_type && job.billing_type !== 'paid' && !Number(job.quoted_price))
+    return <Text className="text-right text-[12.5px] font-semibold text-gray-700">No charge</Text>;
   if (job.quoted_price == null) return <Text className="text-right text-[12.5px] font-semibold text-gray-500">Owner sets the price</Text>;
   return (
     <Text className="font-extrabold text-gray-900" style={{ fontSize: size, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
@@ -128,6 +131,8 @@ function RequestCard({ job, km, now, footer, onOpen }: { job: ServiceRequest; km
             {job.issue_type}
           </Text>
         </View>
+
+        <BillingTypeBadge type={job.billing_type} />
 
         <Route job={job} km={km} />
 
