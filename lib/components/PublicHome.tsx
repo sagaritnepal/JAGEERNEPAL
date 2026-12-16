@@ -16,6 +16,7 @@ const STEPS = [
 ] as const;
 
 const goToLogin = () => router.push('/(auth)/login');
+const goToGetStarted = () => router.push('/(auth)/get-started');
 
 /** The website's home page for visitors who are not signed in: services first, with one line of shop
  * products in the middle and Login in the top right. Looking is open; booking or buying asks to sign in.
@@ -53,7 +54,7 @@ export function PublicHome() {
             <Text className="text-lg font-extrabold text-gray-900">Jageer Nepal</Text>
           </View>
           <Pressable
-            onPress={goToLogin}
+            onPress={goToGetStarted}
             accessibilityRole="button"
             className="min-h-[44px] justify-center rounded-full px-6"
             style={{ backgroundColor: ROLE_ACCENT.client }}
