@@ -1,9 +1,10 @@
 // app/index.tsx
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, Text, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useAuthStore, loadProfileWithRetry } from '../lib/hooks/useAuth';
 import { ROLE_ACCENT } from '../lib/constants/roleColors';
+import { PublicHome } from '../lib/components/PublicHome';
 
 const ROLE_HOME: Record<string, string> = {
   client: '/(client)/dashboard',
@@ -43,6 +44,8 @@ export default function Index() {
   const [showSplash, setShowSplash] = useState(true);
 
   if (!session) {
+    // The website opens on the public home page; the phone apps keep their welcome screen.
+    if (Platform.OS === 'web') return <PublicHome />;
     if (showSplash) {
       return <Splash onGetStarted={() => setShowSplash(false)} />;
     }

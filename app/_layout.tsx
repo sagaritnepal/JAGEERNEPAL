@@ -1,7 +1,7 @@
 // app/_layout.tsx
 import '../lib/utils/titleCaseText';
 import { useEffect, useState } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -32,7 +32,7 @@ import '../global.css';
 // an actual phone.
 const WEB_MAX_WIDTH = 640;
 
-function WebFrame({ children }: { children: React.ReactNode }) {
+function WebFrame({ children, fullWidth }: { children: React.ReactNode; fullWidth?: boolean }) {
   if (Platform.OS !== 'web') return <>{children}</>;
   return (
     <View style={{ flex: 1, backgroundColor: '#E5E7EB', alignItems: 'center' }}>
@@ -40,7 +40,7 @@ function WebFrame({ children }: { children: React.ReactNode }) {
         style={{
           flex: 1,
           width: '100%',
-          maxWidth: WEB_MAX_WIDTH,
+          maxWidth: fullWidth ? undefined : WEB_MAX_WIDTH,
           backgroundColor: '#fff',
           boxShadow: '0 0 24px rgba(0,0,0,0.08)',
         }}
@@ -86,6 +86,8 @@ function KeyboardSafeArea({ children }: { children: React.ReactNode }) {
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   useAuthListener();
+  // The signed-out home page uses the whole window.
+  const isHome = usePathname() === '/';
   const isLoading = useAuthStore((state) => state.isLoading);
   const userId = useAuthStore((state) => state.session?.user.id);
   const hasProfile = useAuthStore((state) => !!state.profile);
@@ -139,7 +141,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   // wrapped here to avoid double padding; screens rendered inside a
   // <Modal> (chat, pickers, etc.) are also unaffected since Modal portals
   // outside this tree.
-  const content = userId ? <KeyboardSafeArea>{children}</KeyboardSafeArea> : <WebFrame>{children}</WebFrame>;
+  const content = userId ? <KeyboardSafeArea>{children}</KeyboardSafeArea> : <WebFrame fullWidth={isHome}>{children}</WebFrame>;
 
   return (
     <>
