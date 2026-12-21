@@ -241,7 +241,7 @@ function DayBookTable({ rows, opening, totalIn, totalOut, closing, full, dayLabe
     return (
       <View className="border-b border-gray-200 bg-gray-50 px-3 py-2.5" style={{ gap: 8 }}>
         <View className="flex-row flex-wrap" style={{ columnGap: 20, rowGap: 6 }}>
-          <DayBookFact label="Invoice no." value={r.invoiceNo || '—'} />
+          <DayBookFact label="Ref / Invoice no." value={r.invoiceNo || '—'} />
           {!!r.discount && <DayBookFact label="Discount" value={money(r.discount)} />}
         </View>
         {!!r.bill && (
@@ -301,7 +301,7 @@ function DayBookTable({ rows, opening, totalIn, totalOut, closing, full, dayLabe
       {compact && (r.invoiceNo != null || !!r.discount || (withPurchase && r.purchasePrice != null)) && (
         <Text className="text-[11px] text-gray-400">
           {[
-            r.invoiceNo ? `Invoice no. ${r.invoiceNo}` : null,
+            r.invoiceNo ? `Ref / Invoice no. ${r.invoiceNo}` : null,
             r.discount ? `Discount ${money(r.discount)}` : null,
             withPurchase && r.purchasePrice != null ? `Purchase price ${money(r.purchasePrice)}` : null,
           ]
@@ -320,7 +320,7 @@ function DayBookTable({ rows, opening, totalIn, totalOut, closing, full, dayLabe
           // A sale bill shows its remark here instead - not an amount; anything that is not a bill,
           // or a sale bill with neither, has none.
           key: 'invoice',
-          label: 'Remark / Invoice',
+          label: 'Remark / Ref / Invoice',
           width: COL.invoice,
           render: (r) => {
             const text = r.kind === 'sale' ? r.remark : r.invoiceNo;
@@ -1018,7 +1018,8 @@ export function DayBookScreen({ basePath }: { basePath: string }) {
         date,
         time: timeOf(e.created_at),
         details: `${isIn ? 'Received from' : 'Paid to'} ${contactName.get(e.customer_id) ?? 'customer'}`,
-        sub: [e.receipt_no ? `${isIn ? 'Receipt' : 'Payment'} No. ${e.receipt_no}` : null, e.note].filter(Boolean).join(' · ') || null,
+        sub: e.note || null,
+        invoiceNo: e.receipt_no?.trim() || null,
         cashIn: isIn ? e.amount : null,
         cashOut: isIn ? null : e.amount,
         account: via(e.bank_account_id),
@@ -1070,7 +1071,8 @@ export function DayBookScreen({ basePath }: { basePath: string }) {
         date,
         time: timeOf(e.created_at),
         details: `Paid to ${contactName.get(e.vendor_id) ?? 'vendor'}`,
-        sub: [e.receipt_no ? `Payment No. ${e.receipt_no}` : null, e.note].filter(Boolean).join(' · ') || null,
+        sub: e.note || null,
+        invoiceNo: e.receipt_no?.trim() || null,
         cashOut: e.amount,
         account: via(e.bank_account_id),
         moves: [{ account: keyOf(e.bank_account_id), amount: e.amount, dir: 'out' }],
@@ -1403,7 +1405,7 @@ export function DayBookScreen({ basePath }: { basePath: string }) {
           columns: [
             { label: 'SN' },
             { label: 'Date' },
-            { label: 'Invoice no.' },
+            { label: 'Ref / Invoice no.' },
             { label: 'Transaction details' },
             { label: 'Type' },
             { label: 'Discount', align: 'right' },

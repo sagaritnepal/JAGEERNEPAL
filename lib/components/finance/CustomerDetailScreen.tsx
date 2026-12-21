@@ -1865,20 +1865,24 @@ function VehicleTable({
         { key: 'sn', label: 'SN', width: 52, render: (_g, i) => <Text className="text-[12.5px] text-gray-500">{i + 1}</Text> },
         { key: 'vehicle', label: 'Particulars', render: lineName },
         {
-          // The last date, with the line's reference numbers under it.
+          // The reference (receipt / bill) numbers of the line, in a column of their own so they are easy to find.
+          key: 'ref',
+          label: 'Ref No',
+          width: 110,
+          render: (g) =>
+            g.refs.length > 0 ? (
+              <Text className="text-[12.5px] font-semibold text-gray-800" numberOfLines={1}>
+                {g.refs.join(', ')}
+              </Text>
+            ) : (
+              <Text className="text-[12.5px] text-gray-300">—</Text>
+            ),
+        },
+        {
           key: 'last',
           label: 'Last Transaction',
-          width: 180,
-          render: (g) => (
-            <View style={{ minWidth: 0 }}>
-              <Text className="text-[12.5px] text-gray-700">{g.lastDay ? toBsHistoryLabel(g.lastDay) : '—'}</Text>
-              {g.refs.length > 0 && (
-                <Text className="text-[11px] text-gray-400" numberOfLines={1}>
-                  {`Ref ${g.refs.join(', ')}`}
-                </Text>
-              )}
-            </View>
-          ),
+          width: 150,
+          render: (g) => <Text className="text-[12.5px] text-gray-700">{g.lastDay ? toBsHistoryLabel(g.lastDay) : '—'}</Text>,
         },
         { key: 'receivable', label: 'Debit (In)', width: 110, align: 'right', render: (g) => fig(payable(g), MONEY.in.text) },
         { key: 'payable', label: 'Credit (Out)', width: 110, align: 'right', render: (g) => fig(receivable(g), MONEY.out.text) },

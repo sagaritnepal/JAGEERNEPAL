@@ -246,9 +246,9 @@ export function TransactionsBook({
                 : `Receivable from ${name}`,
           sub: voucher
             ? [voucher.code, voucher.narration].filter(Boolean).join(' · ') || null
-            : [e.receipt_no ? `${isIn ? 'Receipt' : 'Payment'} No. ${e.receipt_no}` : null, e.note ?? (manual ? null : 'From a booked job')].filter(Boolean).join(' · ') || null,
+            : e.note ?? (manual ? null : 'From a booked job'),
           pill: voucher ? PILL.journal : isIn ? PILL.received : manual ? PILL.paid : PILL.creditSale,
-          invoiceNo: null,
+          invoiceNo: voucher ? null : e.receipt_no?.trim() || null,
           discount: null,
           amount: voucher ? e.amount : !isIn && !manual ? e.amount : null,
           cashIn: voucher ? null : isIn ? e.amount : null,
@@ -270,9 +270,9 @@ export function TransactionsBook({
           details: voucher ? `Journal voucher · ${isPayment ? 'onto' : 'out of'} ${name}` : isPayment ? `Paid to ${name}` : `Bought on credit · ${name}`,
           sub: voucher
             ? [voucher.code, voucher.narration].filter(Boolean).join(' · ') || null
-            : [e.receipt_no ? `Payment No. ${e.receipt_no}` : null, e.note ?? (e.source === 'booking' ? 'From a credit purchase' : null)].filter(Boolean).join(' · ') || null,
+            : e.note ?? (e.source === 'booking' ? 'From a credit purchase' : null),
           pill: voucher ? PILL.journal : isPayment ? PILL.paid : PILL.creditPurchase,
-          invoiceNo: null,
+          invoiceNo: voucher ? null : e.receipt_no?.trim() || null,
           discount: null,
           amount: voucher ? e.amount : isPayment ? null : e.amount,
           cashIn: null,
@@ -371,7 +371,7 @@ export function TransactionsBook({
         {
           // The bill's own number - INV/83-84/2217 - not an amount; anything that is not a bill has none.
           key: 'invoice',
-          label: 'Invoice no.',
+          label: 'Ref / Invoice no.',
           width: 150,
           render: (r) =>
             r.invoiceNo ? (
@@ -467,7 +467,7 @@ export function TransactionsBook({
           columns: [
             { label: 'SN' },
             { label: 'Date' },
-            { label: 'Invoice no.' },
+            { label: 'Ref / Invoice no.' },
             { label: 'Transaction details' },
             { label: 'Type' },
             { label: 'Discount', align: 'right' },
