@@ -646,8 +646,8 @@ export default function CompanyDashboard() {
   const hero = (
     <View style={{ borderRadius: 20, padding: wide ? 28 : 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' }}>
       <View className="flex-row flex-wrap items-center" style={{ gap: 18 }}>
-        <View className="items-center justify-center overflow-hidden rounded-2xl bg-white" style={{ width: 76, height: 76, borderWidth: 1, borderColor: '#E5E7EB' }}>
-          {logoUrl ? <Image source={{ uri: logoUrl }} style={{ width: 76, height: 76 }} resizeMode="cover" /> : <Ionicons name="business" size={34} color="#1E3A8A" />}
+        <View className="items-center justify-center overflow-hidden rounded-2xl bg-white" style={{ width: wide ? 76 : 64, height: wide ? 76 : 64, borderWidth: 1, borderColor: '#E5E7EB', padding: wide ? 0 : 6 }}>
+          {logoUrl ? <Image source={{ uri: logoUrl }} style={{ width: '100%', height: '100%' }} resizeMode={wide ? 'cover' : 'contain'} /> : <Ionicons name="business" size={34} color="#1E3A8A" />}
         </View>
         <View style={{ flex: 1, minWidth: 220, gap: 6 }}>
           <Text className="text-[12px] font-semibold tracking-wider text-gray-500">COMPANY OVERVIEW</Text>
