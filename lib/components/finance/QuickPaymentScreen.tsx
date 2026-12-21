@@ -23,6 +23,7 @@ import { KeyboardSelect } from './KeyboardSelect';
 import { useConfirmSave } from './ConfirmSave';
 import { optionLabel } from '../../hooks/useAvailableAmounts';
 import { nextEntryNo } from '../../utils/nextEntryNo';
+import { confirmSaveAnyway, duplicateMessage, findDuplicateEntry } from '../../utils/duplicateEntry';
 import { useAccountBalances } from '../../hooks/useAccountBalances';
 import { FINANCE_ENTRY_ACCENT, FINANCE_ENTRY_SHADOW } from './entryTheme';
 import { MONEY } from './moneyColors';
@@ -355,6 +356,8 @@ function QuickPaymentForm() {
         await saveEdit(customer.id, value, note.trim() || null);
         return;
       }
+      const twin = await findDuplicateEntry({ table: targetTable, ownerId: userId, partyId: customer.id, entryType, amount: value, date });
+      if (twin && !(await confirmSaveAnyway('Possible duplicate', duplicateMessage(customer.name, value, twin)))) return;
       await insertEntry.mutateAsync({
         [payTarget === 'vendor' ? 'vendor_id' : 'customer_id']: customer.id,
         owner_id: userId,
@@ -600,6 +603,23 @@ function QuickPaymentForm() {
       // ones already saved or creates their customer twice.
       // One fresh number for everything saved together, read from the ledger itself (never the form's).
       const batchNo = editing ? null : await nextEntryNo(targetTable, userId, entryType);
+      // The same person and amount twice in this save, or already saved that day: ask once before anything is written.
+      if (!editing) {
+        const repeats: string[] = [];
+        const seen = new Set<string>();
+        for (const r of validRows) {
+          const k = `${r.customerName.trim().toLowerCase()}|${round2(Number(r.amount))}`;
+          if (seen.has(k)) repeats.push(`${r.customerName.trim()} ${formatMoney(Number(r.amount))} (twice here)`);
+          seen.add(k);
+          const pid = r.selectedCustomer?.id;
+          if (pid && (await findDuplicateEntry({ table: targetTable, ownerId: userId, partyId: pid, entryType, amount: round2(Number(r.amount)), date })))
+            repeats.push(`${r.customerName.trim()} ${formatMoney(Number(r.amount))} (already saved)`);
+        }
+        if (repeats.length > 0) {
+          const list = repeats.slice(0, 6).join('\n') + (repeats.length > 6 ? `\n+ ${repeats.length - 6} more` : '');
+          if (!(await confirmSaveAnyway('Possible duplicates', `These look the same as an entry on this day:\n${list}\n\nSave them anyway?`))) return;
+        }
+      }
       for (const row of validRows) {
         const trimmedName = row.customerName.trim();
         let customer = row.selectedCustomer;

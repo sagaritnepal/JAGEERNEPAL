@@ -35,6 +35,7 @@ import { showAlert, getErrorMessage } from '../../utils/alert';
 import { nameCaps, capWords } from '../../utils/nameCaps';
 import { deleteErrorMessage } from '../../utils/dbErrors';
 import { nextEntryNo } from '../../utils/nextEntryNo';
+import { confirmSaveAnyway, duplicateMessage, findDuplicateEntry } from '../../utils/duplicateEntry';
 import { useEntryNo } from '../../hooks/useEntryNo';
 import { usePhoneContacts } from '../../hooks/usePhoneContacts';
 import { isValidPhone10 } from '../../utils/phone';
@@ -642,6 +643,8 @@ function AddEntryForm({
         });
         if (movedTo) showAlert('Entry moved', `This entry is now on ${nameCaps(movedTo.name)}'s ledger.`);
       } else {
+        const twin = await findDuplicateEntry({ table: 'customer_ledger_entries', ownerId, partyId: customerId, entryType, amount: value });
+        if (twin && !(await confirmSaveAnyway('Possible duplicate', duplicateMessage('This customer', value, twin)))) return;
         await insertEntry.mutateAsync({
           customer_id: customerId,
           owner_id: ownerId,
@@ -848,6 +851,8 @@ function AddVendorEntryForm({
         });
         if (movedTo) showAlert('Entry moved', `This entry is now on ${nameCaps(movedTo.name)}'s ledger.`);
       } else {
+        const twin = await findDuplicateEntry({ table: 'vendor_ledger_entries', ownerId, partyId: vendorId, entryType: 'credit', amount: value });
+        if (twin && !(await confirmSaveAnyway('Possible duplicate', duplicateMessage('This vendor', value, twin)))) return;
         await insertEntry.mutateAsync({
           vendor_id: vendorId,
           owner_id: ownerId,
