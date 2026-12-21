@@ -650,7 +650,8 @@ function AddEntryForm({
           note: note.trim() || null,
           source: 'manual',
           bank_account_id: bankAccountId,
-          receipt_no: entryNo.receiptNo.trim() || null,
+          // Always a fresh number from the ledger itself - never one carried in the form.
+          receipt_no: await nextEntryNo('customer_ledger_entries', ownerId, entryType),
         });
       }
       onDone();
@@ -691,10 +692,10 @@ function AddEntryForm({
         <Field label={entryType === 'credit' ? 'Receipt no.' : 'Payment no.'} basis={110}>
           <TextInput
             value={entryNo.receiptNo}
-            onChangeText={entryNo.onChange}
-            placeholder="001"
+            editable={false}
+            placeholder="Automatic"
             placeholderTextColor="#9CA3AF"
-            className={INPUT}
+            className={`${INPUT} bg-gray-50 text-gray-600`}
           />
         </Field>
         <Field label="Amount (NPR)" basis={160}>
@@ -797,7 +798,7 @@ function AddVendorEntryForm({
           ? { entry_date: when.date, created_at: stampOf(when.date, when.time) }
           : { entry_date: entry.entry_date ?? entry.created_at.slice(0, 10) }
         : {}),
-      receipt_no: entryNo.receiptNo.trim() || (await nextEntryNo('customer_ledger_entries', ownerId, 'credit')),
+      receipt_no: await nextEntryNo('customer_ledger_entries', ownerId, 'credit'),
     });
     if (!entry) return;
     try {
@@ -855,7 +856,7 @@ function AddVendorEntryForm({
           note: note.trim() || null,
           source: 'manual',
           bank_account_id: bankAccountId,
-          receipt_no: entryNo.receiptNo.trim() || null,
+          receipt_no: await nextEntryNo('vendor_ledger_entries', ownerId, 'credit'),
         });
       }
       onDone();
@@ -893,10 +894,10 @@ function AddVendorEntryForm({
           <Field label={kind === 'received' ? 'Receipt no.' : 'Payment no.'} basis={110}>
             <TextInput
               value={entryNo.receiptNo}
-              onChangeText={entryNo.onChange}
-              placeholder="001"
+              editable={false}
+              placeholder="Automatic"
               placeholderTextColor="#9CA3AF"
-              className={INPUT}
+              className={`${INPUT} bg-gray-50 text-gray-600`}
             />
           </Field>
         )}

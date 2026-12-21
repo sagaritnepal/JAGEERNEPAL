@@ -22,6 +22,7 @@ import { KeyboardDateInput } from './KeyboardDateInput';
 import { KeyboardSelect } from './KeyboardSelect';
 import { useConfirmSave } from './ConfirmSave';
 import { optionLabel } from '../../hooks/useAvailableAmounts';
+import { nextEntryNo } from '../../utils/nextEntryNo';
 import { useAccountBalances } from '../../hooks/useAccountBalances';
 import { FINANCE_ENTRY_ACCENT, FINANCE_ENTRY_SHADOW } from './entryTheme';
 import { MONEY } from './moneyColors';
@@ -158,6 +159,9 @@ function QuickPaymentForm() {
   // receipt_no of their own.
   const { data: sameDirectionEntries } = useSupabaseQuery(targetTable, {
     filters: userId ? { owner_id: userId, entry_type: entryType, source: 'manual' } : {},
+    // Every entry, not the API's first 1000: the next number is one past the highest, and once there
+    // were more than 1000 the highest was never in the first page - so every payment got the same number.
+    all: true,
     enabled: !!userId,
   });
   // What is still owed to each vendor: their ledger's bills (debit) less what has been paid (credit) - the
@@ -360,7 +364,8 @@ function QuickPaymentForm() {
         source: 'manual',
         bank_account_id: bankAccountId,
         entry_date: date || null,
-        receipt_no: receiptNo.trim() || null,
+        // Always a fresh number from the ledger itself - never one carried in the form.
+        receipt_no: await nextEntryNo(targetTable, userId, entryType),
       } as any);
       showAlert(
         isOut ? 'Paid saved' : 'Received saved',
@@ -593,6 +598,8 @@ function QuickPaymentForm() {
       // created for it is kept on the row first), so if a later row fails,
       // pressing Save again only retries what's left - never re-records the
       // ones already saved or creates their customer twice.
+      // One fresh number for everything saved together, read from the ledger itself (never the form's).
+      const batchNo = editing ? null : await nextEntryNo(targetTable, userId, entryType);
       for (const row of validRows) {
         const trimmedName = row.customerName.trim();
         let customer = row.selectedCustomer;
@@ -624,7 +631,7 @@ function QuickPaymentForm() {
           source: 'manual',
           bank_account_id: bankAccountId,
           entry_date: date || null,
-          receipt_no: receiptNo.trim() || null,
+          receipt_no: batchNo,
         } as any);
         setRows((prev) => {
           const rest = prev.filter((r) => r.key !== row.key);
@@ -830,10 +837,7 @@ function QuickPaymentForm() {
                     <TextInput
                       ref={receiptRef}
                       value={receiptNo}
-                      onChangeText={(v) => {
-                        setReceiptNo(v);
-                        setReceiptNoTouched(true);
-                      }}
+                      editable={false}
                       onKeyPress={(e) => {
                         const k = readKey(e);
                         if (k.key !== 'Enter') return;
@@ -1017,14 +1021,10 @@ function QuickPaymentForm() {
               <Text className="mb-1 text-xs font-medium text-gray-500">{isOut ? 'Payment No.' : 'Receipt No.'}</Text>
               <TextInput
                 value={receiptNo}
-                onChangeText={(v) => {
-                  setReceiptNo(v);
-                  setReceiptNoTouched(true);
-                }}
-                placeholder="Optional"
+                editable={false}
+                placeholder="Automatic"
                 placeholderTextColor="#9CA3AF"
-                keyboardType="numeric"
-                className="rounded-lg border border-gray-300 px-3 py-3 text-sm text-gray-900"
+                className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-3 text-sm text-gray-600"
               />
             </View>
           </View>

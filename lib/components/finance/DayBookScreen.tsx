@@ -574,7 +574,7 @@ function EditEntryModal({ target, onClose }: { target: EditTarget | null; onClos
                 value={target.fields.billNo ? form.billNo : form.receiptNo}
                 onChangeText={target.fields.billNo ? set('billNo') : set('receiptNo')}
                 placeholder="Optional"
-                editable={!locked}
+                editable={!locked && !!target.fields.billNo}
               />
             </Field>
           )}
