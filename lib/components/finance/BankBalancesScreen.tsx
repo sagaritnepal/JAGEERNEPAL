@@ -65,7 +65,7 @@ function ActivityRow({
           {item.label}
         </Text>
         <Text className="text-[10px] text-gray-400" numberOfLines={1}>
-          {[item.sub, toBsHistoryLabel(item.date)].filter(Boolean).join(' · ')}
+          {[item.ref ? `Ref ${item.ref}` : null, item.sub, toBsHistoryLabel(item.date)].filter(Boolean).join(' · ')}
         </Text>
       </View>
       <Text className="text-xs font-bold" style={{ color: item.isInflow ? '#059669' : '#DC2626' }}>
@@ -220,9 +220,10 @@ export function BankBalancesScreen({ basePath }: { basePath: string }) {
   const reportButtons = useReportActions((): PrintReport => {
     const activityOf = (name: string, items: AccountActivityItem[]): PrintSection => ({
       heading: `${name} - activity`,
-      columns: [{ label: 'Date' }, { label: 'Details' }, { label: 'Amount (NPR)', align: 'right' }],
+      columns: [{ label: 'Date' }, { label: 'Ref' }, { label: 'Details' }, { label: 'Amount (NPR)', align: 'right' }],
       rows: items.map((item) => [
         toBsHistoryLabel(item.date),
+        item.ref ?? '',
         [item.label, item.sub].filter(Boolean).join(' · '),
         `${item.isInflow ? '+' : '-'}${formatMoney(item.amount)}`,
       ]),

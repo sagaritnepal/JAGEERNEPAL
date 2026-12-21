@@ -16,6 +16,8 @@ export interface AccountActivityItem {
   date: string;
   label: string;
   sub: string;
+  /** The entry's receipt / reference number, when it has one. */
+  ref?: string;
   amount: number;
   isInflow: boolean;
   nav:
@@ -127,6 +129,7 @@ export function useAccountBalances(userId: string | undefined) {
           date: e.entry_date ?? e.created_at,
           label: `Received · ${name}`,
           sub: e.note ?? '',
+          ref: e.receipt_no ?? undefined,
           isInflow: true,
           nav: { kind: 'party', partyId: e.customer_id },
         });
@@ -136,6 +139,7 @@ export function useAccountBalances(userId: string | undefined) {
           date: e.entry_date ?? e.created_at,
           label: `Paid · ${name}`,
           sub: e.note ?? '',
+          ref: e.receipt_no ?? undefined,
           isInflow: false,
           nav: { kind: 'party', partyId: e.customer_id },
         });
@@ -150,6 +154,7 @@ export function useAccountBalances(userId: string | undefined) {
           date: e.entry_date ?? e.created_at,
           label: `Paid · ${name}`,
           sub: e.note ?? '',
+          ref: e.receipt_no ?? undefined,
           isInflow: false,
           nav: { kind: 'party', partyId: e.vendor_id },
         });

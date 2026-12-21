@@ -39,6 +39,7 @@ import { respondToJobHold } from '../../../lib/hooks/useJobHold';
 import { canCancelWork, useCancelWork } from '../../../lib/hooks/useCancelWork';
 import { canMarkJobDone, useMarkJobDone, type StaffOption } from '../../../lib/hooks/useMarkJobDone';
 import { useMyEmployees } from '../../../lib/hooks/useTechnicianEmployment';
+import { useStartJobForEmployee } from '../../../lib/hooks/useStartJobForEmployee';
 import { distanceKm } from '../../../lib/utils/distance';
 import { jobAmountDue } from '../../../lib/utils/jobAmount';
 import type { ServiceRequest } from '../../../types/database.types';
@@ -328,6 +329,26 @@ function CancelWorkButton({ request }: { request: ServiceRequest }) {
   );
 }
 
+/** "Start the job for them": the job was offered to one of the owner's own employees and they have not
+ * answered. Accepts on their behalf so the work is not stuck; shows nothing for an outside technician. */
+function StartForThemButton({ request, technicianName }: { request: ServiceRequest; technicianName: string }) {
+  const resellerId = useAuthStore((state) => state.session?.user.id);
+  const { data: employees } = useMyEmployees(resellerId);
+  const { canStart, confirmStart, startingId } = useStartJobForEmployee(employees);
+  if (!canStart(request)) return null;
+  const busy = startingId === request.id;
+  return (
+    <DetailButton
+      label={busy ? 'Starting…' : `Start the job for ${technicianName}`}
+      icon="play-circle-outline"
+      kind="green"
+      height={42}
+      disabled={busy}
+      onPress={() => confirmStart(request, technicianName)}
+    />
+  );
+}
+
 /** "Mark as done" for work that was finished but never completed in the app (a technician who does
  * not use it). Moves the job to Completed, ready to bill; asks "are you sure?" first. */
 function MarkDoneButton({ request }: { request: ServiceRequest }) {
@@ -519,8 +540,9 @@ function JobTracking({ request }: { request: ServiceRequest }) {
             <NextStepCard
               wide={wide}
               title="Waiting for the technician to accept"
-              hint="No answer? Take the job back and offer it to someone else."
+              hint="No answer? If they are your own employee, start the job for them. Or take it back and offer it to someone else."
             >
+              <StartForThemButton request={request} technicianName={technician?.full_name?.trim() || 'them'} />
               <DetailButton
                 label={withdrawing ? 'Taking it back…' : 'Take job back'}
                 icon="arrow-undo"
@@ -590,7 +612,7 @@ function JobTracking({ request }: { request: ServiceRequest }) {
       <RemarkCard remark={request.remark} />
       {request.status === 'cancelled' && <CancelReasonCard reason={request.cancel_reason} />}
 
-      {(!!request.chalan_no?.trim() || request.chalan_urls.length > 0 || request.status === 'in_progress') && (
+      {(!!request.chalan_no?.trim() || request.chalan_urls.length > 0 || request.status === 'in_progress' || !!jobCards?.[0]?.notes?.trim()) && (
         <DetailCard wide={wide} icon="document-attach-outline" title="Chalan">
           <View className="flex-row items-center justify-between" style={{ gap: 12 }}>
             <Text className="text-sm text-gray-500">Chalan number</Text>
@@ -601,6 +623,12 @@ function JobTracking({ request }: { request: ServiceRequest }) {
           <ChalanPhotos chalanUrls={request.chalan_urls} requestId={request.id} editable={false} onUploaded={() => {}} />
           {request.chalan_urls.length === 0 && (
             <Text className="mt-3 text-[12.5px] text-gray-500">No photo of the chalan yet - the technician adds it before completing the job.</Text>
+          )}
+          {!!jobCards?.[0]?.notes?.trim() && (
+            <View className="mt-3 border-t border-gray-100 pt-3">
+              <Text className="text-sm text-gray-500">Comment</Text>
+              <Text className="mt-0.5 text-[14px] leading-5 text-gray-900">{jobCards[0].notes.trim()}</Text>
+            </View>
           )}
         </DetailCard>
       )}

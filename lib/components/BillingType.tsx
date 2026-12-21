@@ -1,5 +1,5 @@
 // lib/components/BillingType.tsx
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { BillingType } from '../../types/database.types';
 
@@ -37,6 +37,53 @@ export function BillingTypeBadge({ type }: { type: BillingType | null | undefine
       <Text className="text-[11px] font-extrabold" style={{ color: t.fg }}>
         {t.label.toUpperCase()}
       </Text>
+    </View>
+  );
+}
+
+/** Paid / Warranty / AMC, one of the three. */
+export function BillingTypePicker({
+  value,
+  onChange,
+  wide,
+}: {
+  value: BillingType;
+  onChange: (next: BillingType) => void;
+  wide: boolean;
+}) {
+  return (
+    <View className="flex-row" style={{ gap: 8 }} accessibilityRole="radiogroup">
+      {(Object.keys(BILLING_TYPES) as BillingType[]).map((key) => {
+        const t = BILLING_TYPES[key];
+        const on = value === key;
+        return (
+          <Pressable
+            key={key}
+            onPress={() => onChange(key)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={`${t.label}, ${t.hint}`}
+            className={`flex-1 items-center justify-center rounded-xl px-2 py-2.5 ${wide ? 'flex-row' : ''}`}
+            style={{
+              gap: wide ? 10 : 4,
+              minHeight: 64,
+              borderWidth: 2,
+              borderColor: on ? t.border : '#E5E7EB',
+              backgroundColor: on ? t.bg : '#FFFFFF',
+            }}
+          >
+            <Ionicons name={on ? 'checkmark-circle' : t.icon} size={20} color={on ? t.fg : '#6B7280'} />
+            <View className={wide ? '' : 'items-center'}>
+              <Text className="text-sm font-bold" style={{ color: on ? t.fg : '#111827' }}>
+                {t.label}
+              </Text>
+              <Text className="text-[11px] text-gray-500" numberOfLines={1}>
+                {t.hint}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

@@ -97,6 +97,13 @@ export async function respondToJobOffer(requestId: string, accept: boolean) {
   if (error) throw error;
 }
 
+/** The owner accepts an offer on behalf of one of their own employees who has not answered - the job
+ * starts at once, exactly as if the employee had accepted (migration 0130). */
+export async function acceptJobForEmployee(requestId: string) {
+  const { error } = await (supabase as any).rpc('accept_job_for_employee', { p_request_id: requestId });
+  if (error) throw error;
+}
+
 /** Reseller takes back an offer the technician hasn't answered yet - the job
  * returns to the stage it was in before it was offered (migration 0077). */
 export async function withdrawJobOffer(requestId: string) {

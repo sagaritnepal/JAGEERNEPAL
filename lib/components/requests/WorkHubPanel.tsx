@@ -1,5 +1,5 @@
 // lib/components/requests/WorkHubPanel.tsx
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Modal, Linking } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,6 +12,7 @@ import { jobJourney, type JobTimes } from '../../utils/jobTimeline';
 import { useAuthStore } from '../../hooks/useAuth';
 import { subscribeToTable, useSupabaseQuery, useSupabaseUpdate } from '../../hooks/useSupabase';
 import { useMyEmployees } from '../../hooks/useTechnicianEmployment';
+import { useStartJobForEmployee } from '../../hooks/useStartJobForEmployee';
 import { assignTechnician, showJobSentAlert } from '../../utils/assignTechnician';
 import { canCancelWork, useCancelWork } from '../../hooks/useCancelWork';
 import { canDeleteJob, useDeleteJob } from '../../hooks/useDeleteJob';
@@ -861,6 +862,14 @@ function Fact({
 
 type CardAction = { label: string; icon: keyof typeof Ionicons.glyphMap; tone: 'primary' | 'ghost' | 'done'; onPress: () => void };
 
+/** "Start it for them": lets a job card or row accept, for the owner, a job waiting on one of their own
+ * employees. Provided once by WorkHubPanel; null anywhere else, where the button simply does not show. */
+const StartForThemContext = createContext<{
+  canStart: (request: ServiceRequest) => boolean;
+  start: (request: ServiceRequest, employeeName: string) => void;
+  startingId: string | null;
+} | null>(null);
+
 const ACTION_TONE = {
   primary: { bg: '#0F766E', border: '#0F766E', fg: '#FFFFFF' },
   ghost: { bg: '#FFFFFF', border: '#D1D5DB', fg: '#374151' },
@@ -897,6 +906,8 @@ function JobRowCard({
   roomy: boolean;
   expanded?: boolean;
 }) {
+  const startFor = useContext(StartForThemContext);
+  const startable = !!startFor?.canStart(r);
   const open = () => router.push(`/(reseller)/request/${r.id}` as any);
   const chip = r.status === 'in_progress' ? { label: 'Working on it', color: '#166534', bg: '#DCFCE7' } : statusChip(r);
   const pay = PAY_CHIP[r.payment_status] ?? PAY_CHIP.unpaid;
@@ -916,7 +927,15 @@ function JobRowCard({
   if (r.hold_status === 'requested') {
     actions.push({ label: 'Review hold request', icon: 'pause-circle-outline', tone: 'primary', onPress: open });
   }
-  const mainTone = r.hold_status === 'requested' ? 'ghost' : 'primary';
+  if (startable && r.technician_id) {
+    actions.push({
+      label: 'Start for them',
+      icon: 'play-circle-outline',
+      tone: r.hold_status === 'requested' ? 'ghost' : 'primary',
+      onPress: () => startFor!.start(r, technicianName(r.technician_id!)),
+    });
+  }
+  const mainTone = r.hold_status === 'requested' || startable ? 'ghost' : 'primary';
   if (r.technician_id) {
     actions.push({ label: 'Reassign', icon: 'person-add-outline', tone: mainTone, onPress: () => onAssign(r) });
   } else if (r.open_to_team) {
@@ -1154,6 +1173,8 @@ function JobCompactRow({
   busy: boolean;
 }) {
   useCalendarMode(); // draws the date again when the AD / BS toggle changes
+  const startFor = useContext(StartForThemContext);
+  const startable = !!startFor?.canStart(r);
   const open = () => router.push(`/(reseller)/request/${r.id}` as any);
   const chip = r.status === 'in_progress' ? { label: 'Working on it', color: '#166534', bg: '#DCFCE7' } : statusChip(r);
   const pay = PAY_CHIP[r.payment_status] ?? PAY_CHIP.unpaid;
@@ -1327,6 +1348,20 @@ function JobCompactRow({
             {line}
           </Text>
         ))}
+        {startable && r.technician_id && (
+          <Pressable
+            onPress={() => startFor!.start(r, technicianName(r.technician_id!))}
+            disabled={busy || startFor!.startingId === r.id}
+            accessibilityLabel={`Start the job for ${techText}`}
+            className="self-start flex-row items-center rounded-full disabled:opacity-50"
+            style={{ height: 22, paddingHorizontal: 9, gap: 4, marginTop: 2, backgroundColor: '#166534' }}
+          >
+            <Ionicons name="play-circle-outline" size={12} color="#FFFFFF" />
+            <Text className="text-[10.5px] font-bold text-white" numberOfLines={1}>
+              {startFor!.startingId === r.id ? 'Starting…' : 'Start for them'}
+            </Text>
+          </Pressable>
+        )}
       </View>
 
       {/* Same height and shape as the status card beside it, so the row reads as one family of cards
@@ -1628,6 +1663,7 @@ export function WorkHubPanel({
   const dayLabel = `${toAdLabel(day)} AD · ${toBsLabel(day)} BS`;
   useCalendarMode(); // the date button below is drawn again when the AD / BS toggle changes
   const { data: employees } = useMyEmployees(userId);
+  const startFor = useStartJobForEmployee(employees);
 
   // The list is this stage's jobs, the newest first - by the date and time each was put in. The
   // customer's name is the job's own, exactly as the job page shows it - the Ledger customer a job
@@ -1825,6 +1861,8 @@ export function WorkHubPanel({
   // A job somebody already carries: the one thing to do from here is hand it to someone else.
   const reassignFooter = (r: ServiceRequest) => (
     <View className="mt-2.5 flex-row" style={{ gap: 8 }}>
+      {startFor.canStart(r) &&
+        smallButton('Start for them', 'play-circle-outline', () => startFor.confirmStart(r, technicianName(r.technician_id!)), 'blue')}
       {smallButton('Reassign', 'person-add-outline', () => openPicker(r), 'ghost')}
     </View>
   );
@@ -2162,6 +2200,9 @@ export function WorkHubPanel({
   );
 
   return (
+    <StartForThemContext.Provider
+      value={{ canStart: startFor.canStart, start: startFor.confirmStart, startingId: startFor.startingId }}
+    >
     <View style={{ gap: wide ? 16 : 14 }} onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)}>
       {header}
       {view === 'board' && (
@@ -2262,5 +2303,6 @@ export function WorkHubPanel({
       />
       {markDoneDialog}
     </View>
+    </StartForThemContext.Provider>
   );
 }

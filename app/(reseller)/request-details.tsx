@@ -39,7 +39,7 @@ import { parseAmount, digitsInput, decimalInput } from '../../lib/utils/number';
 import { BillItemsTable, type BillItemRow } from '../../lib/components/finance/BillItemsTable';
 import { useItemStock } from '../../lib/hooks/useItemStock';
 import type { BillingType, Customer } from '../../types/database.types';
-import { BILLING_TYPES, BillingTypeBadge } from '../../lib/components/BillingType';
+import { BILLING_TYPES, BillingTypeBadge, BillingTypePicker } from '../../lib/components/BillingType';
 
 const PHOTO_SLOTS = 3;
 const blankItem = (): BillItemRow => ({ description: '', qty: '1', rate: '' });
@@ -144,7 +144,9 @@ function ResellerRequestDetails() {
     const cut = issue.lastIndexOf(' - ');
     const jobService = cut > 0 ? { category: issue.slice(0, cut), action: issue.slice(cut + 3) } : { category: issue, action: 'Repair' };
     initialService.current = jobService;
-    setService(jobService);
+    // "General" was only ever a placeholder for a job saved with no service; it is not one of ours,
+    // so such a job opens with nothing chosen and one has to be picked before it can be saved.
+    setService(jobService.category === 'General' ? null : jobService);
     setCustomerId(editRequest.customer_id);
     setCustomerName(editRequest.customer_name ?? '');
     setCustomerPhone(editRequest.customer_phone ?? '');
@@ -267,6 +269,10 @@ function ResellerRequestDetails() {
       showAlert('Please sign in', 'Your session may have expired — sign in again and retry.');
       return;
     }
+    if (!service) {
+      showAlert('Choose a service', 'Pick what the job is for, for example CCTV & Surveillance.');
+      return;
+    }
     if (!customerName.trim()) {
       showAlert('Add the customer name', 'Enter who this request is for.');
       return;
@@ -308,9 +314,8 @@ function ResellerRequestDetails() {
     // Same rule, so ordinary jobs still save on a database without this column yet.
     const billing =
       billingType !== 'paid' || (editRequest && 'billing_type' in editRequest) ? { billing_type: billingType } : {};
-    // Service is optional now - fall back to a placeholder so issue_type (not-null in the
-    // database) still gets a value, and still parses back into category/action on edit.
-    const issueType = service ? `${category} - ${action}` : 'General - Not specified';
+    // The service is always one of ours, saved as "Category - Action"; it parses back on edit.
+    const issueType = `${service.category} - ${service.action}`;
 
     submittingRef.current = true;
     setSubmitting(true);
@@ -442,10 +447,11 @@ function ResellerRequestDetails() {
     }
   }
 
-  // Only name, date and location are required; everything else (service, phone, time, photos,
-  // notes, products, service charge) is optional. A phone that was typed but isn't valid still needs
+  // Service, name, date and location are required; everything else (phone, time, photos, notes,
+  // products, service charge) is optional. A phone that was typed but isn't valid still needs
   // fixing though.
   const missing: string[] = [];
+  if (!service) missing.push('service');
   if (!customerName.trim()) missing.push('customer name');
   if (!address.trim() && !coords) missing.push('location');
   if (!date.trim()) missing.push('date');
@@ -970,53 +976,6 @@ function FormSection({
         </View>
       </View>
       {children}
-    </View>
-  );
-}
-
-/** Paid / Warranty / AMC, one of the three. */
-function BillingTypePicker({
-  value,
-  onChange,
-  wide,
-}: {
-  value: BillingType;
-  onChange: (next: BillingType) => void;
-  wide: boolean;
-}) {
-  return (
-    <View className="flex-row" style={{ gap: 8 }} accessibilityRole="radiogroup">
-      {(Object.keys(BILLING_TYPES) as BillingType[]).map((key) => {
-        const t = BILLING_TYPES[key];
-        const on = value === key;
-        return (
-          <Pressable
-            key={key}
-            onPress={() => onChange(key)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
-            accessibilityLabel={`${t.label}, ${t.hint}`}
-            className={`flex-1 items-center justify-center rounded-xl px-2 py-2.5 ${wide ? 'flex-row' : ''}`}
-            style={{
-              gap: wide ? 10 : 4,
-              minHeight: 64,
-              borderWidth: 2,
-              borderColor: on ? t.border : '#E5E7EB',
-              backgroundColor: on ? t.bg : '#FFFFFF',
-            }}
-          >
-            <Ionicons name={on ? 'checkmark-circle' : t.icon} size={20} color={on ? t.fg : '#6B7280'} />
-            <View className={wide ? '' : 'items-center'}>
-              <Text className="text-sm font-bold" style={{ color: on ? t.fg : '#111827' }}>
-                {t.label}
-              </Text>
-              <Text className="text-[11px] text-gray-500" numberOfLines={1}>
-                {t.hint}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      })}
     </View>
   );
 }

@@ -41,8 +41,9 @@ import {
   type ColKey,
 } from '../../lib/components/requests/JobTable';
 import { useRequestsStageStore } from '../../lib/hooks/useRequestsStage';
-import type { BusinessTransaction, JobCard, Order, Product, ServiceRequest } from '../../types/database.types';
-import { BillingTypeBadge } from '../../lib/components/BillingType';
+import type { BillingType, BusinessTransaction, JobCard, Order, Product, ServiceRequest } from '../../types/database.types';
+import { BillingTypeBadge, BillingTypePicker } from '../../lib/components/BillingType';
+import { ServiceDropdown, type ServiceChoice } from '../../lib/components/ServiceDropdown';
 
 // "My Jobs" mixed every status (and payment state) into one flat list, so it
 // was hard to tell what actually needed attention. Group by pipeline stage
@@ -200,6 +201,8 @@ type JobRowData = {
   amount: number | null;
   /** Set when the reseller can change this job's price from the table; saves the new amount. */
   onEditAmount?: (amount: number) => Promise<void>;
+  /** Set when the reseller can change which service the job is for; opens the picker. */
+  onEditService?: () => void;
   action: JobAction;
   open: () => void;
   onEdit?: () => void;
@@ -446,7 +449,23 @@ function JobRowView({ data, stage, wide }: { data: JobRowData; stage: Stage; wid
         <Pressable onPress={data.open} className="flex-row items-center" style={{ gap: 8, width: w.job, flexShrink: 1, ...cell }}>
           {data.icon}
           <View style={{ flex: 1, gap: 1, ...cell }}>
-            <Text className="text-[13px] font-bold text-gray-900">{data.title}</Text>
+            <View className="flex-row items-center" style={{ gap: 4 }}>
+              <Text className="text-[13px] font-bold text-gray-900" style={{ flexShrink: 1 }}>
+                {data.title}
+              </Text>
+              {data.onEditService && (
+                <Pressable
+                  onPress={data.onEditService}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Change the service"
+                  className="items-center justify-center rounded"
+                  style={{ width: 22, height: 22 }}
+                >
+                  <Ionicons name="create-outline" size={14} color="#2563EB" />
+                </Pressable>
+              )}
+            </View>
             <BillingTypeBadge type={data.billingType} />
             {data.lines?.map((line) => (
               <Text key={line} className="text-[11px] text-gray-600">
@@ -600,6 +619,7 @@ function RequestJobRow({
   wide,
   sn,
   onEditChalan,
+  onEditService,
   selected,
   onToggleSelect,
 }: {
@@ -612,6 +632,8 @@ function RequestJobRow({
   sn?: number;
   /** Finished jobs: open the chalan - to see it, or to type the number in when there is none. */
   onEditChalan?: (item: ServiceRequest) => void;
+  /** Open the picker that changes which service the job is for. */
+  onEditService?: (item: ServiceRequest) => void;
   /** Completed jobs: whether this one is ticked for a combined bill. */
   selected?: boolean;
   onToggleSelect?: (item: ServiceRequest) => void;
@@ -761,6 +783,10 @@ function RequestJobRow({
             ? async (amount) => {
                 await updateRequest.mutateAsync({ id: item.id, values: { quoted_price: amount } as any });
               }
+            : undefined,
+        onEditService:
+          wide && onEditService && item.origin === 'reseller' && item.reseller_id === userId && item.status !== 'cancelled'
+            ? () => onEditService(item)
             : undefined,
         action,
         open,
@@ -1056,6 +1082,46 @@ export default function ResellerRequestQueue() {
     setChalanInput(job.chalan_no ?? '');
     setChalanEditing(!job.chalan_no?.trim() && (job.chalan_urls?.length ?? 0) === 0);
   };
+  // Which service a job is for, changed from the table: a pencil on the job's name opens the same
+  // service picker the job form uses. Any of the reseller's own jobs, finished or not.
+  const [serviceTarget, setServiceTarget] = useState<ServiceRequest | null>(null);
+  const [serviceChoice, setServiceChoice] = useState<ServiceChoice | null>(null);
+  const [billingChoice, setBillingChoice] = useState<BillingType>('paid');
+  const [serviceSaving, setServiceSaving] = useState(false);
+  const openService = (job: ServiceRequest) => {
+    setBillingChoice(job.billing_type ?? 'paid');
+    const cut = job.issue_type.lastIndexOf(' - ');
+    const current = cut > 0 ? { category: job.issue_type.slice(0, cut), action: job.issue_type.slice(cut + 3) } : null;
+    // A job saved with no service ("General") starts with nothing chosen, so one has to be picked.
+    setServiceChoice(current && current.category !== 'General' ? current : null);
+    setServiceTarget(job);
+  };
+  async function saveService() {
+    if (!serviceTarget || serviceSaving) return;
+    if (!serviceChoice) {
+      showAlert('Choose a service', 'Pick what the job is for, for example CCTV & Surveillance.');
+      return;
+    }
+    setServiceSaving(true);
+    try {
+      // Billing is only sent when it changed, so a job whose type is left alone saves as before.
+      const billingChanged = billingChoice !== (serviceTarget.billing_type ?? 'paid');
+      const { error } = await (supabase.from('service_requests') as any)
+        .update({
+          issue_type: `${serviceChoice.category} - ${serviceChoice.action}`,
+          ...(billingChanged ? { billing_type: billingChoice } : null),
+        })
+        .eq('id', serviceTarget.id);
+      if (error) throw error;
+      await queryClient.invalidateQueries({ queryKey: ['service_requests'] });
+      setServiceTarget(null);
+    } catch (err) {
+      showAlert('Could not change the service', getErrorMessage(err));
+    } finally {
+      setServiceSaving(false);
+    }
+  }
+
   async function saveChalan() {
     if (!chalanTarget || chalanSaving) return;
     setChalanSaving(true);
@@ -1097,6 +1163,7 @@ export default function ResellerRequestQueue() {
         wide={tableMode}
         sn={sn}
         onEditChalan={openChalan}
+        onEditService={openService}
         selected={pickedJobs.has(item.id)}
         onToggleSelect={togglePicked}
       />
@@ -1136,6 +1203,35 @@ export default function ResellerRequestQueue() {
       )}
     </>
   ) : null;
+
+  const serviceModal = (
+    <Modal visible={!!serviceTarget} transparent animationType="fade" onRequestClose={() => setServiceTarget(null)}>
+      <Pressable className="flex-1 items-center justify-center bg-black/40 px-6" onPress={() => setServiceTarget(null)}>
+        <Pressable onPress={() => {}} className="w-full max-w-xl rounded-xl bg-white p-4" style={{ overflow: 'visible' }}>
+          <Text className="text-base font-bold text-gray-900">Change the job</Text>
+          <Text className="mb-3 mt-0.5 text-xs text-gray-500" numberOfLines={1}>
+            {serviceTarget ? `${ticketLabel(serviceTarget.ticket_no) ?? ''} ${serviceTarget.issue_type}` : ''}
+          </Text>
+          <ServiceDropdown value={serviceChoice} onChange={setServiceChoice} />
+          <Text className="mb-1.5 mt-1 text-sm font-medium text-gray-700">Paid, warranty or AMC</Text>
+          <BillingTypePicker value={billingChoice} onChange={setBillingChoice} wide={false} />
+          <View className="mt-3 flex-row justify-end" style={{ gap: 8 }}>
+            <Pressable onPress={() => setServiceTarget(null)} className="h-10 items-center justify-center rounded-lg border border-gray-300 px-4">
+              <Text className="text-sm font-semibold text-gray-700">Cancel</Text>
+            </Pressable>
+            <Pressable
+              onPress={saveService}
+              disabled={serviceSaving || !serviceChoice}
+              className="h-10 items-center justify-center rounded-lg px-5 disabled:opacity-50"
+              style={{ backgroundColor: '#2563EB' }}
+            >
+              <Text className="text-sm font-semibold text-white">{serviceSaving ? 'Saving…' : 'Save'}</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
 
   const chalanModal = (
     <Modal visible={!!chalanTarget} transparent animationType="fade" onRequestClose={() => setChalanTarget(null)}>
@@ -1281,6 +1377,7 @@ export default function ResellerRequestQueue() {
         </View>
         )}
         {chalanModal}
+        {serviceModal}
       </ScrollView>
       </TierContext.Provider>
     );
@@ -1354,6 +1451,7 @@ export default function ResellerRequestQueue() {
         <Ionicons name="add" size={28} color="white" />
       </Pressable>
       {chalanModal}
+      {serviceModal}
     </View>
   );
 }
