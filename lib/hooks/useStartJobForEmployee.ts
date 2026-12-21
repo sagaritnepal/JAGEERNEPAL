@@ -15,8 +15,8 @@ export function useStartJobForEmployee(employees: { profile: Pick<Profile, 'id'>
   const [startingId, setStartingId] = useState<string | null>(null);
   const employeeIds = useMemo(() => new Set((employees ?? []).map((e) => e.profile.id)), [employees]);
 
-  const canStart = (request: Pick<ServiceRequest, 'status' | 'technician_id'>) =>
-    request.status === 'assigned' && !!request.technician_id && employeeIds.has(request.technician_id);
+  const canStart = (request: Pick<ServiceRequest, 'status' | 'technician_id' | 'hold_status'>) =>
+    request.status === 'assigned' && request.hold_status !== 'on_hold' && !!request.technician_id && employeeIds.has(request.technician_id);
 
   function confirmStart(request: Pick<ServiceRequest, 'id'>, employeeName: string) {
     showAlert(

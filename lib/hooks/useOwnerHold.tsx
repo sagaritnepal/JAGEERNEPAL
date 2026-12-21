@@ -15,9 +15,9 @@ export function useOwnerHold(userId: string | undefined) {
 
   const mine = (r: Pick<ServiceRequest, 'reseller_id'>) => !!userId && r.reseller_id === userId;
   const canHold = (r: Pick<ServiceRequest, 'status' | 'hold_status' | 'reseller_id'>) =>
-    mine(r) && r.status === 'in_progress' && r.hold_status === 'none';
+    mine(r) && (r.status === 'in_progress' || r.status === 'assigned') && r.hold_status === 'none';
   const canResume = (r: Pick<ServiceRequest, 'status' | 'hold_status' | 'reseller_id'>) =>
-    mine(r) && r.status === 'in_progress' && r.hold_status === 'on_hold';
+    mine(r) && (r.status === 'in_progress' || r.status === 'assigned') && r.hold_status === 'on_hold';
 
   const refresh = () => {
     for (const key of ['service_requests', 'job_cards']) queryClient.invalidateQueries({ queryKey: [key] });
