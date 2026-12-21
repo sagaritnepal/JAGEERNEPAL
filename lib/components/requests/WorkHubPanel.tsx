@@ -147,7 +147,6 @@ function statusChip(request: ServiceRequest): { label: string; color: string; bg
   }
   if (request.status === 'in_progress') return { label: 'Working on it', color: '#1D4ED8', bg: '#EFF6FF' };
   if (request.status === 'assigned') return { label: 'Waiting for them to accept', color: '#4B5563', bg: '#F3F4F6' };
-  if (request.open_to_team) return { label: 'Waiting to be picked up', color: '#047857', bg: '#ECFDF5' };
   return { label: 'Not started', color: '#6B7280', bg: '#F3F4F6' };
 }
 
@@ -1059,7 +1058,6 @@ function JobRowCard({
   onCancelWork,
   onDeleteWork,
   onMarkDone,
-  onOpenToTeam,
   busy,
   roomy,
   expanded,
@@ -1072,7 +1070,6 @@ function JobRowCard({
   onCancelWork: (request: ServiceRequest) => void;
   onDeleteWork: (request: ServiceRequest) => void;
   onMarkDone: (request: ServiceRequest) => void;
-  onOpenToTeam: (request: ServiceRequest, open: boolean) => void;
   busy: boolean;
   roomy: boolean;
   expanded?: boolean;
@@ -1116,12 +1113,9 @@ function JobRowCard({
   const mainTone = r.hold_status === 'requested' || startable ? 'ghost' : 'primary';
   if (r.technician_id) {
     actions.push({ label: 'Reassign', icon: 'person-add-outline', tone: mainTone, onPress: () => onAssign(r) });
-  } else if (r.open_to_team) {
-    actions.push({ label: 'Assign instead', icon: 'person-add-outline', tone: mainTone, onPress: () => onAssign(r) });
-    actions.push({ label: 'Take back', icon: 'close-circle-outline', tone: 'ghost', onPress: () => onOpenToTeam(r, false) });
   } else {
-    actions.push({ label: 'Assign', icon: 'person-add-outline', tone: mainTone, onPress: () => onAssign(r) });
-    actions.push({ label: 'Open to team', icon: 'megaphone-outline', tone: 'ghost', onPress: () => onOpenToTeam(r, true) });
+    // Nobody on it yet: the team can already see it in their own logins, so the one thing to do is give it out.
+    actions.push({ label: 'Assign work', icon: 'person-add-outline', tone: mainTone, onPress: () => onAssign(r) });
   }
   // The work is finished but nobody completed it in the app (a technician who does not use it).
   if (canMarkJobDone(r)) {
@@ -1232,8 +1226,8 @@ function JobRowCard({
               {r.completed_by_name.trim()}
             </Text>
           ) : (
-            <Text className="text-[13.5px] font-semibold" style={{ color: r.open_to_team ? '#047857' : '#4B5563' }}>
-              {r.open_to_team ? 'Open to the team' : 'Nobody yet'}
+            <Text className="text-[13.5px] font-semibold" style={{ color: '#4B5563' }}>
+              Nobody yet
             </Text>
           )}
         </Fact>
@@ -1250,12 +1244,14 @@ function JobRowCard({
         </View>
       )}
 
+      {/* A phone: the action buttons on top, two to a row and inside the card, the Cancel / Delete line under them.
+          (A wide screen keeps one row: Cancel on the left, the buttons on the right.) */}
       <View
-        className="flex-row flex-wrap items-center border-t border-gray-100 px-5 py-3.5"
-        style={{ gap: 10, justifyContent: roomy ? 'space-between' : 'flex-start' }}
+        className={`border-t border-gray-100 px-4 py-3.5 ${roomy ? 'flex-row flex-wrap items-center' : ''}`}
+        style={roomy ? { gap: 10, justifyContent: 'space-between', paddingHorizontal: 20 } : { gap: 10, flexDirection: 'column-reverse' }}
       >
         {/* Cancel keeps the job (in the Cancelled tab); Delete removes it for good. */}
-        <View className="flex-row flex-wrap items-center" style={{ gap: 10, ...(roomy ? null : { flexGrow: 1, flexBasis: 120 }) }}>
+        <View className="flex-row flex-wrap items-center" style={{ gap: 10 }}>
           {canCancelWork(r) && (
             <Pressable
               onPress={() => onCancelWork(r)}
@@ -1286,10 +1282,7 @@ function JobRowCard({
           )}
         </View>
         <View className="flex-row flex-wrap items-center" style={{ gap: 10 }}>
-          {actions
-            .slice()
-            .reverse()
-            .map((a) => {
+          {(roomy ? actions.slice().reverse() : actions).map((a) => {
               const tone = ACTION_TONE[a.tone];
               const label = a.label === 'Reassign' ? 'Reassign technician' : a.label;
               return (
@@ -1297,16 +1290,17 @@ function JobRowCard({
                   key={a.label}
                   onPress={a.onPress}
                   disabled={busy}
-                  className="h-11 flex-row items-center justify-center gap-2 rounded-lg px-5 disabled:opacity-50"
+                  className={`h-11 flex-row items-center justify-center gap-2 rounded-lg disabled:opacity-50 ${roomy ? 'px-5' : 'px-2'}`}
                   style={{
                     backgroundColor: tone.bg,
                     borderWidth: 1,
                     borderColor: tone.border,
-                    ...(roomy ? null : { flexGrow: 1, flexBasis: 120 }),
+                    // Two to a row on a phone: each takes just under half the card, so none can run off its edge.
+                    ...(roomy ? null : { flexGrow: 1, flexBasis: '45%', minWidth: 0 }),
                   }}
                 >
                   <Ionicons name={a.icon} size={18} color={tone.fg} />
-                  <Text className="text-[14px] font-semibold" style={{ color: tone.fg }}>
+                  <Text className="text-[14px] font-semibold" style={{ color: tone.fg, flexShrink: 1 }} numberOfLines={1}>
                     {label}
                   </Text>
                 </Pressable>
@@ -1364,7 +1358,7 @@ function JobCompactRow({
   const customerRequest = r.description?.trim();
 
   // The one action that moves the job on, then Edit; a hold waiting on you comes first.
-  const mainLabel = r.hold_status === 'requested' ? 'Review hold' : r.technician_id ? 'Reassign' : 'Assign';
+  const mainLabel = r.hold_status === 'requested' ? 'Review hold' : r.technician_id ? 'Reassign' : 'Assign work';
   const mainIcon: keyof typeof Ionicons.glyphMap = r.hold_status === 'requested' ? 'pause-circle-outline' : 'person-add-outline';
   const mainPress = r.hold_status === 'requested' ? open : () => onAssign(r);
 
@@ -1374,7 +1368,7 @@ function JobCompactRow({
   const cell = { minWidth: 0 } as const;
   const techText = r.technician_id
     ? technicianName(r.technician_id)
-    : r.completed_by_name?.trim() || (r.open_to_team ? 'Open to the team' : 'Nobody yet');
+    : r.completed_by_name?.trim() || 'Nobody yet';
   const address = r.location_data?.address ?? null;
   return (
     <View
@@ -1481,7 +1475,7 @@ function JobCompactRow({
               </Text>
             </>
           ) : (
-            <Text className="text-[12px] font-semibold" style={{ color: r.open_to_team ? '#047857' : '#4B5563' }} numberOfLines={1}>
+            <Text className="text-[12px] font-semibold" style={{ color: '#4B5563' }} numberOfLines={1}>
               {techText}
             </Text>
           )}
@@ -1583,7 +1577,6 @@ function JobList({
   onCancelWork,
   onDeleteWork,
   onMarkDone,
-  onOpenToTeam,
   busyId,
   wide,
   expanded,
@@ -1599,7 +1592,6 @@ function JobList({
   onCancelWork: (request: ServiceRequest) => void;
   onDeleteWork: (request: ServiceRequest) => void;
   onMarkDone: (request: ServiceRequest) => void;
-  onOpenToTeam: (request: ServiceRequest, open: boolean) => void;
   busyId: string | null;
   wide: boolean;
   /** Full screen: nothing is cut short, however long the job's name is. */
@@ -1658,7 +1650,6 @@ function JobList({
             onCancelWork={onCancelWork}
             onDeleteWork={onDeleteWork}
             onMarkDone={onMarkDone}
-            onOpenToTeam={onOpenToTeam}
             busy={busyId === r.id}
             roomy={roomy}
             expanded={expanded}
@@ -1830,8 +1821,7 @@ export function WorkHubPanel({
     return map;
   }, [live]);
 
-  const openToTeam = useMemo(() => live.filter((r) => !r.technician_id && r.open_to_team), [live]);
-  const unassigned = useMemo(() => live.filter((r) => !r.technician_id && !r.open_to_team), [live]);
+  const unassigned = useMemo(() => live.filter((r) => !r.technician_id), [live]);
 
   // Technicians holding work who aren't (or are no longer) employees - an
   // outsource technician you offered a job to still belongs on the board.
@@ -1861,8 +1851,7 @@ export function WorkHubPanel({
       r.technician_id ? technicianName(r.technician_id) : null,
     ].some((text) => !!text && text.toLowerCase().includes(needle));
   const found = searching ? live.filter(matchesSearch) : live;
-  const foundUnassigned = found.filter((r) => !r.technician_id && !r.open_to_team);
-  const foundOpenToTeam = found.filter((r) => !r.technician_id && r.open_to_team);
+  const foundUnassigned = found.filter((r) => !r.technician_id);
   const foundWith = (technicianId: string) => found.filter((r) => r.technician_id === technicianId);
   const foundOverdue = found.filter(isOverdue).length;
 
@@ -1883,7 +1872,7 @@ export function WorkHubPanel({
         Address: r.location_data?.address ?? '',
         'Assigned to': r.technician_id
           ? technicianName(r.technician_id)
-          : r.completed_by_name?.trim() || (r.open_to_team ? 'Open to team' : 'Nobody yet'),
+          : r.completed_by_name?.trim() || 'Nobody yet',
         Status: STATUS_WORDS[r.status] ?? r.status,
         Payment: r.payment_status === 'paid' ? 'Paid' : 'Unpaid',
         Amount: r.quoted_price == null ? '' : Number(r.quoted_price),
@@ -1970,18 +1959,6 @@ export function WorkHubPanel({
     }
   }
 
-  async function setOpenToTeam(request: ServiceRequest, open: boolean) {
-    setBusyId(request.id);
-    try {
-      await updateRequest.mutateAsync({ id: request.id, values: { open_to_team: open } });
-      await queryClient.invalidateQueries({ queryKey: ['service_requests'] });
-    } catch (err) {
-      showAlert('Could not update', getErrorMessage(err));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
   const smallButton = (label: string, icon: keyof typeof Ionicons.glyphMap, onPress: () => void, tone: 'blue' | 'ghost') => (
     <Pressable
       onPress={onPress}
@@ -2001,7 +1978,7 @@ export function WorkHubPanel({
 
   // A job somebody already carries: the one thing to do from here is hand it to someone else.
   const reassignFooter = (r: ServiceRequest) => (
-    <View className="mt-2.5 flex-row" style={{ gap: 8 }}>
+    <View className="mt-2.5 flex-row flex-wrap" style={{ gap: 8 }}>
       {startFor.canStart(r) &&
         smallButton('Start for them', 'play-circle-outline', () => startFor.confirmStart(r, technicianName(r.technician_id!)), 'blue')}
       {smallButton('Reassign', 'person-add-outline', () => openPicker(r), 'ghost')}
@@ -2016,7 +1993,7 @@ export function WorkHubPanel({
       {(!searching || foundUnassigned.length > 0) && (
       <Column
         title="Nobody yet"
-        subtitle="Assign someone, or open it to the team"
+        subtitle="Your team can see these - or assign someone"
         count={foundUnassigned.length}
         color="#4B5563"
         tint="#F3F4F6"
@@ -2029,35 +2006,8 @@ export function WorkHubPanel({
                 key={r.id}
                 request={r}
                 footer={
-                  <View className="mt-2.5 flex-row" style={{ gap: 8 }}>
-                    {smallButton('Assign', 'person-add-outline', () => openPicker(r), 'blue')}
-                    {smallButton(busyId === r.id ? 'Opening…' : 'Open to team', 'megaphone-outline', () => setOpenToTeam(r, true), 'ghost')}
-                  </View>
-                }
-              />
-            ))}
-      </Column>
-      )}
-
-      {(!searching || foundOpenToTeam.length > 0) && (
-      <Column
-        title="Outsource Technician"
-        subtitle="First of your employees to accept gets it"
-        count={foundOpenToTeam.length}
-        color="#059669"
-        tint="#ECFDF5"
-        wide={wide}
-      >
-        {foundOpenToTeam.length === 0
-          ? emptyNote('Nothing is waiting to be picked up.')
-          : foundOpenToTeam.map((r) => (
-              <JobCard
-                key={r.id}
-                request={r}
-                footer={
-                  <View className="mt-2.5 flex-row" style={{ gap: 8 }}>
-                    {smallButton('Assign instead', 'person-add-outline', () => openPicker(r), 'ghost')}
-                    {smallButton(busyId === r.id ? 'Removing…' : 'Take back', 'close-circle-outline', () => setOpenToTeam(r, false), 'ghost')}
+                  <View className="mt-2.5 flex-row flex-wrap" style={{ gap: 8 }}>
+                    {smallButton('Assign work', 'person-add-outline', () => openPicker(r), 'blue')}
                   </View>
                 }
               />
@@ -2194,12 +2144,10 @@ export function WorkHubPanel({
         </Text>
         <Text className="mt-0.5 text-[12px] text-gray-500">
           {view === 'sheet'
-            ? [shownOverdue > 0 && `${shownOverdue} overdue`, openToTeam.length > 0 && `${openToTeam.length} open to the team`]
-                .filter(Boolean)
-                .join(' · ') || 'Nothing overdue'
-            : `${foundUnassigned.length} waiting for someone · ${foundOpenToTeam.length} open to the team${
-                foundOverdue > 0 ? ` · ${foundOverdue} overdue` : ''
-              }`}
+            ? shownOverdue > 0
+              ? `${shownOverdue} overdue`
+              : 'Nothing overdue'
+            : `${foundUnassigned.length} waiting for someone${foundOverdue > 0 ? ` · ${foundOverdue} overdue` : ''}`}
         </Text>
       </View>
       <View className="flex-row flex-wrap items-center" style={{ gap: 10 }}>
@@ -2287,7 +2235,6 @@ export function WorkHubPanel({
         onCancelWork={confirmCancelWork}
         onDeleteWork={confirmDeleteJob}
         onMarkDone={(r) => confirmMarkDone(r, staffChoices)}
-        onOpenToTeam={setOpenToTeam}
         busyId={cancellingId ?? deletingId ?? doingId ?? busyId}
         wide={wide}
         dense
@@ -2327,8 +2274,7 @@ export function WorkHubPanel({
               onCancelWork={confirmCancelWork}
               onDeleteWork={confirmDeleteJob}
               onMarkDone={(r) => confirmMarkDone(r, staffChoices)}
-              onOpenToTeam={setOpenToTeam}
-              busyId={cancellingId ?? deletingId ?? doingId ?? busyId}
+                    busyId={cancellingId ?? deletingId ?? doingId ?? busyId}
               wide={wide}
               expanded
               dense
