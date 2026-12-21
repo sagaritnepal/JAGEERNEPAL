@@ -80,10 +80,11 @@ function dueAt(request: ServiceRequest): number {
   return new Date(request.created_at).getTime();
 }
 
-/** Still open a day after it should have been done - the jobs worth
- * chasing, which is what this page is for. */
+/** A job is due once 3 hours have passed since the time on its job card (its appointment, or when it was
+ * raised) and it is still open - the jobs worth chasing, which is what this page is for. */
+const DUE_AFTER_MS = 3 * 60 * 60 * 1000;
 function isOverdue(request: ServiceRequest): boolean {
-  return Date.now() - dueAt(request) > DAY_MS;
+  return LIVE_STATUSES.includes(request.status) && Date.now() - dueAt(request) > DUE_AFTER_MS;
 }
 
 /** Your own walk-in jobs can be edited in the Add work form; an app customer's details are theirs. */
@@ -874,6 +875,8 @@ const StartForThemContext = createContext<{
 const OwnerHoldContext = createContext<{
   canHold: (request: ServiceRequest) => boolean;
   canResume: (request: ServiceRequest) => boolean;
+  canTakeBack: (request: ServiceRequest) => boolean;
+  takeBack: (request: ServiceRequest, who: string) => void;
   openHold: (request: ServiceRequest) => void;
   resume: (request: ServiceRequest) => void;
   busyId: string | null;
@@ -886,7 +889,58 @@ function stampOf(iso: string): string {
   return `${numericDateLabel(entryDay(null, iso))}, ${time}`;
 }
 
-const STAGES = ['Assigned', 'Working', 'Done'] as const;
+const STAGES = ['Not started', 'Assigned', 'Working', 'Done'] as const;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "21 Dec" over "16:42" - a short moment for under a step of the progress line. */
+function briefStamp(iso: string | null | undefined): { day: string; time: string } | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return { day: `${d.getDate()} ${MONTHS[d.getMonth()]}`, time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` };
+}
+
+/** 0 = not given to anyone, 1 = assigned (waiting or not), 2 = work under way, 3 = finished. */
+function stageOf(r: ServiceRequest): number {
+  return r.status === 'resolved' ? 3 : r.status === 'in_progress' ? 2 : r.technician_id || r.status === 'assigned' ? 1 : 0;
+}
+
+/** The four-step progress line - Not started, Assigned, Working, Done - each step with the day and time it
+ * happened (a dash if it has not yet). The step the job is at is bold and in the accent colour. */
+function StageStrip({ r, times, accent, large }: { r: ServiceRequest; times: JobTimes | undefined; accent: string; large?: boolean }) {
+  const stage = stageOf(r);
+  const moments = [r.created_at, r.assigned_at, times?.started_at, times?.completed_at ?? (r.status === 'resolved' ? r.updated_at : null)];
+  const size = large ? 11 : 9.5;
+  return (
+    <View accessible accessibilityLabel={`Stage: ${STAGES[stage]}`}>
+      <View className="flex-row" style={{ gap: 3 }}>
+        {STAGES.map((name, i) => (
+          <View key={name} style={{ flex: 1, height: large ? 6 : 5, borderRadius: 3, backgroundColor: i < stage ? '#0F766E' : i === stage ? accent : '#E5E7EB' }} />
+        ))}
+      </View>
+      <View className="flex-row" style={{ gap: 3, marginTop: 3 }}>
+        {STAGES.map((name, i) => {
+          const at = i <= stage ? briefStamp(moments[i]) : null;
+          return (
+            <View key={name} style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ fontSize: size, color: i === stage ? accent : '#6B7280', fontWeight: i === stage ? '700' : '500' }} numberOfLines={1}>
+                {name}
+              </Text>
+              <Text style={{ fontSize: size - 1, color: '#6B7280' }} numberOfLines={1}>
+                {at ? at.day : '–'}
+              </Text>
+              {!!at && (
+                <Text style={{ fontSize: size - 1, color: '#6B7280' }} numberOfLines={1}>
+                  {at.time}
+                </Text>
+              )}
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
 
 /** A small pill button of the Progress cell: icon and a word, 26 high. */
 function CellButton({
@@ -898,7 +952,7 @@ function CellButton({
 }: {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
-  tone: 'green' | 'amber' | 'amberSolid';
+  tone: 'green' | 'amber' | 'amberSolid' | 'red';
   onPress: () => void;
   disabled?: boolean;
 }) {
@@ -906,6 +960,7 @@ function CellButton({
     green: { bg: '#166534', fg: '#FFFFFF', border: '#166534' },
     amber: { bg: '#FFFFFF', fg: '#B45309', border: '#F59E0B' },
     amberSolid: { bg: '#D97706', fg: '#FFFFFF', border: '#D97706' },
+    red: { bg: '#FFFFFF', fg: '#B91C1C', border: '#FCA5A5' },
   }[tone];
   return (
     <Pressable
@@ -938,6 +993,7 @@ function ProgressCell({
   startLabel,
   onStart,
   starting,
+  techName,
   busy,
 }: {
   r: ServiceRequest;
@@ -949,13 +1005,13 @@ function ProgressCell({
   startLabel: string | null;
   onStart: () => void;
   starting: boolean;
+  techName: string;
   busy: boolean;
 }) {
   const ownerHold = useContext(OwnerHoldContext);
   const onHold = r.hold_status === 'on_hold';
   const requested = r.hold_status === 'requested';
-  // 0 = not given to anyone, 1 = assigned (waiting or not), 2 = work under way, 3 = finished.
-  const stage = r.status === 'resolved' ? 3 : r.status === 'in_progress' ? 2 : r.technician_id || r.status === 'assigned' ? 1 : 0;
+  const stage = stageOf(r);
   const accent = onHold ? '#D97706' : overdue && stage < 3 ? '#DC2626' : '#0F766E';
   const at = new Date(now);
 
@@ -970,10 +1026,15 @@ function ProgressCell({
   } else if (r.status === 'assigned' && r.assigned_at) {
     big = { icon: 'hourglass-outline', text: `Waiting ${formatDurationBetween(r.assigned_at, at)}`, color: '#374151' };
     small = `Offered ${stampOf(r.assigned_at)}`;
+  } else if (stage === 0 && r.created_at && r.status !== 'cancelled') {
+    // Nobody has it yet: say how long it has been waiting, and when it was added.
+    big = { icon: 'hourglass-outline', text: `Not started ${formatDurationBetween(r.created_at, at)}`, color: overdue ? '#B91C1C' : '#374151' };
+    small = `Added ${stampOf(r.created_at)}`;
   }
 
   const canHold = !!ownerHold?.canHold(r);
   const canResume = !!ownerHold?.canResume(r);
+  const canTakeBack = !!ownerHold?.canTakeBack(r);
   const holding = ownerHold?.busyId === r.id;
 
   return (
@@ -990,28 +1051,7 @@ function ProgressCell({
         {paid && <Chip label={paid.label} color={paid.color} bg={paid.bg} />}
       </View>
 
-      <View accessible accessibilityLabel={`Stage: ${stage === 0 ? 'not assigned yet' : STAGES[stage - 1]}`}>
-        <View className="flex-row" style={{ gap: 3 }}>
-          {STAGES.map((name, i) => (
-            <View
-              key={name}
-              style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i < stage ? (i === stage - 1 ? accent : '#0F766E') : '#E5E7EB' }}
-            />
-          ))}
-        </View>
-        <View className="flex-row" style={{ gap: 3, marginTop: 2 }}>
-          {STAGES.map((name, i) => (
-            <Text
-              key={name}
-              className="text-[9.5px]"
-              style={{ flex: 1, color: i === stage - 1 ? accent : '#9CA3AF', fontWeight: i === stage - 1 ? '700' : '500' }}
-              numberOfLines={1}
-            >
-              {name}
-            </Text>
-          ))}
-        </View>
-      </View>
+      <StageStrip r={r} times={times} accent={accent} />
 
       {big && (
         <View style={{ gap: 1 }}>
@@ -1029,10 +1069,11 @@ function ProgressCell({
         </View>
       )}
 
-      {(!!startLabel || canHold || canResume) && (
+      {(!!startLabel || canHold || canResume || canTakeBack) && (
         <View className="flex-row flex-wrap" style={{ gap: 6, marginTop: 1 }}>
           {!!startLabel && <CellButton label={starting ? 'Starting…' : startLabel} icon="play-circle-outline" tone="green" onPress={onStart} disabled={busy || starting} />}
           {canHold && <CellButton label="Hold" icon="pause-circle-outline" tone="amber" onPress={() => ownerHold!.openHold(r)} disabled={busy || holding} />}
+          {canTakeBack && <CellButton label="Take back" icon="arrow-undo-outline" tone="red" onPress={() => ownerHold!.takeBack(r, techName)} disabled={busy || holding} />}
           {canResume && <CellButton label={holding ? 'Resuming…' : 'Resume'} icon="play-circle" tone="amberSolid" onPress={() => ownerHold!.resume(r)} disabled={busy || holding} />}
         </View>
       )}
@@ -1077,6 +1118,21 @@ function JobRowCard({
   const startFor = useContext(StartForThemContext);
   const ownerHold = useContext(OwnerHoldContext);
   const startable = !!startFor?.canStart(r);
+  // A phone shows each job as one short row; a tap opens the rest. (A wide card is always open.)
+  const [folded, setFolded] = useState(true);
+  // The customer's saved address (their profile), shown under the name and phone once the card is open.
+  const { data: custRows } = useSupabaseQuery('customers', {
+    filters: { id: r.customer_id ?? '' },
+    columns: 'id,address',
+    enabled: !!r.customer_id && (roomy || !folded),
+  });
+  const customerAddress = ((custRows?.[0] as { address?: string | null } | undefined)?.address ?? '').trim();
+  const pin = r.location_data;
+  const openMap = () => {
+    const hasPin = pin?.latitude != null && pin?.longitude != null;
+    const query = hasPin ? `${pin!.latitude},${pin!.longitude}` : encodeURIComponent(pin?.address ?? '');
+    if (hasPin || pin?.address) Linking.openURL(`https://www.google.com/maps?q=${query}`);
+  };
   const open = () => router.push(`/(reseller)/request/${r.id}` as any);
   const chip = r.status === 'in_progress' ? { label: 'Working on it', color: '#166534', bg: '#DCFCE7' } : statusChip(r);
   const pay = PAY_CHIP[r.payment_status] ?? PAY_CHIP.unpaid;
@@ -1104,6 +1160,9 @@ function JobRowCard({
       onPress: () => startFor!.start(r, technicianName(r.technician_id!)),
     });
   }
+  if (ownerHold?.canTakeBack(r)) {
+    actions.push({ label: 'Take back', icon: 'arrow-undo-outline', tone: 'ghost', onPress: () => ownerHold.takeBack(r, technicianName(r.technician_id!)) });
+  }
   if (ownerHold?.canHold(r)) {
     actions.push({ label: 'Hold', icon: 'pause-circle-outline', tone: 'ghost', onPress: () => ownerHold.openHold(r) });
   }
@@ -1130,6 +1189,51 @@ function JobRowCard({
       className="overflow-hidden rounded-2xl"
       style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', boxShadow: '0 1px 3px rgba(16,24,40,0.06)' }}
     >
+      {!roomy && (
+        <Pressable
+          onPress={() => setFolded((v) => !v)}
+          accessibilityRole="button"
+          accessibilityLabel={`${issue.title}, ${folded ? 'show details' : 'hide details'}`}
+          className="flex-row items-center px-3.5 py-3"
+          style={{ gap: 10, minHeight: 84 }}
+        >
+          <CategoryBadge category={r.issue_type} size={40} />
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            <View className="flex-row items-center" style={{ gap: 6 }}>
+              <TicketChip no={r.ticket_no} prefix="Token" />
+              <Text className="text-[15px] font-bold text-gray-900" style={{ flexShrink: 1, minWidth: 0 }} numberOfLines={1}>
+                {issue.title}
+              </Text>
+            </View>
+            <Text className="text-[12.5px] text-gray-600" numberOfLines={1}>
+              {[r.customer_name ?? 'Customer', r.location_data?.address].filter(Boolean).join(' · ')}
+            </Text>
+            <View className="flex-row" style={{ gap: 3, marginTop: 2, maxWidth: 150 }}>
+              {[0, 1, 2, 3].map((i) => {
+                const st = stageOf(r);
+                const accent = r.hold_status === 'on_hold' ? '#D97706' : overdue && st < 3 ? '#DC2626' : '#0F766E';
+                return <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i < st ? '#0F766E' : i === st ? accent : '#E5E7EB' }} />;
+              })}
+            </View>
+          </View>
+          <View className="items-end" style={{ gap: 5 }}>
+            <View className="rounded-full px-2" style={{ height: 22, justifyContent: 'center', backgroundColor: r.hold_status === 'on_hold' ? '#FEF3C7' : chip.bg }}>
+              <Text className="text-[11px] font-bold" style={{ color: r.hold_status === 'on_hold' ? '#B45309' : chip.color }} numberOfLines={1}>
+                {r.hold_status === 'on_hold' ? 'On hold' : chip.label}
+              </Text>
+            </View>
+            <View className="flex-row items-center" style={{ gap: 6 }}>
+              {!!r.technician_id && (
+                <View className="items-center justify-center rounded-full" style={{ width: 26, height: 26, backgroundColor: '#374151' }}>
+                  <Text className="text-[10px] font-bold text-white">{initialsOf(technicianName(r.technician_id))}</Text>
+                </View>
+              )}
+              <Ionicons name={folded ? 'chevron-down' : 'chevron-up'} size={18} color="#6B7280" />
+            </View>
+          </View>
+        </Pressable>
+      )}
+      {roomy && (
       <Pressable onPress={open} className="flex-row items-center gap-3.5 px-5 py-4">
         <CategoryBadge category={r.issue_type} size={roomy ? 48 : 40} />
         <View className="flex-1" style={{ gap: 5, minWidth: 0 }}>
@@ -1163,7 +1267,9 @@ function JobRowCard({
           </View>
         )}
       </Pressable>
+      )}
 
+      {(roomy || !folded) && (<>
       {/* White cells on a hairline ground with a 1px gap: the dividers stay right however the cells wrap. */}
       <View
         style={{
@@ -1194,11 +1300,26 @@ function JobRowCard({
               </Text>
             </Pressable>
           )}
+          {!!customerAddress && (
+            <View className="flex-row items-start gap-1">
+              <Ionicons name="home-outline" size={12} color="#6B7280" style={{ marginTop: 2 }} />
+              <Text className="text-[12.5px] text-gray-600" style={{ flexShrink: 1 }} numberOfLines={lines}>
+                {customerAddress}
+              </Text>
+            </View>
+          )}
         </Fact>
         <Fact label="Location" roomy={roomy} icon="location-outline">
-          <Text className="text-[13.5px] font-semibold text-gray-900" numberOfLines={lines}>
-            {r.location_data?.address ?? 'No address'}
-          </Text>
+          <Pressable onPress={openMap} disabled={!pin?.address && pin?.latitude == null} accessibilityRole="link" accessibilityLabel="Open this location on the map">
+            <Text className="text-[13.5px] font-semibold" style={{ color: pin?.address || pin?.latitude != null ? '#0F766E' : '#111827' }} numberOfLines={lines}>
+              {pin?.address ?? 'No address'}
+            </Text>
+            {(pin?.address || pin?.latitude != null) && (
+              <Text className="text-[11.5px]" style={{ color: '#6B7280' }}>
+                Tap to open the map and see the pin
+              </Text>
+            )}
+          </Pressable>
         </Fact>
         <Fact label="Scheduled" roomy={roomy} icon="calendar-outline">
           <Text className="text-[13.5px] font-semibold text-gray-900" numberOfLines={lines}>
@@ -1239,8 +1360,13 @@ function JobRowCard({
           <JobTimeline request={r} times={times} now={now} layout="strip" statusNote={statusNote} />
         </View>
       ) : (
-        <View className="px-4 pb-1">
-          <JobTimeline request={r} times={times} now={now} layout="list" statusNote={statusNote} />
+        <View className="px-4 py-3" style={{ backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#F3F4F6' }}>
+          <StageStrip r={r} times={times} accent={r.hold_status === 'on_hold' ? '#D97706' : overdue ? '#DC2626' : '#0F766E'} large />
+          {!!statusNote && (
+            <Text className="text-[11.5px] text-gray-500" style={{ marginTop: 6 }} numberOfLines={2}>
+              {statusNote}
+            </Text>
+          )}
         </View>
       )}
 
@@ -1308,6 +1434,7 @@ function JobRowCard({
             })}
         </View>
       </View>
+      </>)}
     </View>
   );
 }
@@ -1494,6 +1621,7 @@ function JobCompactRow({
           startLabel={startable && r.technician_id ? 'Start for them' : null}
           onStart={() => startFor!.start(r, technicianName(r.technician_id!))}
           starting={startFor?.startingId === r.id}
+          techName={r.technician_id ? technicianName(r.technician_id) : 'They'}
           busy={busy}
         />
       </View>
@@ -2291,7 +2419,7 @@ export function WorkHubPanel({
       value={{ canStart: startFor.canStart, start: startFor.confirmStart, startingId: startFor.startingId }}
     >
     <OwnerHoldContext.Provider
-      value={{ canHold: ownerHold.canHold, canResume: ownerHold.canResume, openHold: ownerHold.openHold, resume: ownerHold.resume, busyId: ownerHold.busyId }}
+      value={{ canHold: ownerHold.canHold, canResume: ownerHold.canResume, canTakeBack: ownerHold.canTakeBack, takeBack: ownerHold.takeBack, openHold: ownerHold.openHold, resume: ownerHold.resume, busyId: ownerHold.busyId }}
     >
     <View style={{ gap: wide ? 16 : 14 }} onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)}>
       {header}
