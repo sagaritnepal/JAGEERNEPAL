@@ -28,3 +28,16 @@ export async function resumeJobHold(requestId: string) {
   const { error } = await (supabase as any).rpc('resume_job_hold', { p_request_id: requestId });
   if (error) throw error;
 }
+
+/** The owner pauses an in-progress job themselves, with a note - no approval step (migration 0132). Used for a
+ * job the owner started for an employee, who may never open the app to ask. */
+export async function ownerHoldJob(requestId: string, note: string) {
+  const { error } = await (supabase as any).rpc('owner_hold_job', { p_request_id: requestId, p_note: note || null });
+  if (error) throw error;
+}
+
+/** The owner takes their job off hold (migration 0132). */
+export async function ownerResumeJob(requestId: string) {
+  const { error } = await (supabase as any).rpc('owner_resume_job', { p_request_id: requestId });
+  if (error) throw error;
+}

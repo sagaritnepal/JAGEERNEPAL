@@ -13,6 +13,7 @@ import { useAuthStore } from '../../hooks/useAuth';
 import { subscribeToTable, useSupabaseQuery, useSupabaseUpdate } from '../../hooks/useSupabase';
 import { useMyEmployees } from '../../hooks/useTechnicianEmployment';
 import { useStartJobForEmployee } from '../../hooks/useStartJobForEmployee';
+import { useOwnerHold } from '../../hooks/useOwnerHold';
 import { assignTechnician, showJobSentAlert } from '../../utils/assignTechnician';
 import { canCancelWork, useCancelWork } from '../../hooks/useCancelWork';
 import { canDeleteJob, useDeleteJob } from '../../hooks/useDeleteJob';
@@ -870,6 +871,176 @@ const StartForThemContext = createContext<{
   startingId: string | null;
 } | null>(null);
 
+/** The owner's own Hold / Resume for a job under way (see useOwnerHold). Null anywhere else: no buttons then. */
+const OwnerHoldContext = createContext<{
+  canHold: (request: ServiceRequest) => boolean;
+  canResume: (request: ServiceRequest) => boolean;
+  openHold: (request: ServiceRequest) => void;
+  resume: (request: ServiceRequest) => void;
+  busyId: string | null;
+} | null>(null);
+
+/** "21/12/2026, 16:42" - a day and a clock time. */
+function stampOf(iso: string): string {
+  const d = new Date(iso);
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return `${numericDateLabel(entryDay(null, iso))}, ${time}`;
+}
+
+const STAGES = ['Assigned', 'Working', 'Done'] as const;
+
+/** A small pill button of the Progress cell: icon and a word, 26 high. */
+function CellButton({
+  label,
+  icon,
+  tone,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tone: 'green' | 'amber' | 'amberSolid';
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const t = {
+    green: { bg: '#166534', fg: '#FFFFFF', border: '#166534' },
+    amber: { bg: '#FFFFFF', fg: '#B45309', border: '#F59E0B' },
+    amberSolid: { bg: '#D97706', fg: '#FFFFFF', border: '#D97706' },
+  }[tone];
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className="flex-row items-center rounded-full disabled:opacity-50"
+      style={{ height: 26, paddingHorizontal: 10, gap: 4, backgroundColor: t.bg, borderWidth: 1, borderColor: t.border }}
+    >
+      <Ionicons name={icon} size={13} color={t.fg} />
+      <Text className="text-[11px] font-bold" style={{ color: t.fg }} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** The Progress column of a job row: where it stands (a three-step bar and a status pill), the time that
+ * matters for that stage in plain words - how long the work has been running, how long an offer has waited,
+ * how long it has been on hold - with the clock time under it, and the buttons that move it on (Start for
+ * them, Hold, Resume). `now` ticks each minute. */
+function ProgressCell({
+  r,
+  times,
+  now,
+  chip,
+  overdue,
+  paid,
+  startLabel,
+  onStart,
+  starting,
+  busy,
+}: {
+  r: ServiceRequest;
+  times: JobTimes | undefined;
+  now: number;
+  chip: { label: string; color: string; bg: string };
+  overdue: boolean;
+  paid: { label: string; color: string; bg: string } | null;
+  startLabel: string | null;
+  onStart: () => void;
+  starting: boolean;
+  busy: boolean;
+}) {
+  const ownerHold = useContext(OwnerHoldContext);
+  const onHold = r.hold_status === 'on_hold';
+  const requested = r.hold_status === 'requested';
+  // 0 = not given to anyone, 1 = assigned (waiting or not), 2 = work under way, 3 = finished.
+  const stage = r.status === 'resolved' ? 3 : r.status === 'in_progress' ? 2 : r.technician_id || r.status === 'assigned' ? 1 : 0;
+  const accent = onHold ? '#D97706' : overdue && stage < 3 ? '#DC2626' : '#0F766E';
+  const at = new Date(now);
+
+  let big: { icon: keyof typeof Ionicons.glyphMap; text: string; color: string } | null = null;
+  let small: string | null = null;
+  if (onHold && r.hold_requested_at) {
+    big = { icon: 'pause-circle', text: `On hold ${formatDurationBetween(r.hold_requested_at, at)}`, color: '#B45309' };
+    small = `Since ${stampOf(r.hold_requested_at)}${r.hold_note?.trim() ? ` · ${r.hold_note.trim()}` : ''}`;
+  } else if (r.status === 'in_progress' && times?.started_at) {
+    big = { icon: 'timer-outline', text: `Running ${formatDurationBetween(times.started_at, at)}`, color: '#166534' };
+    small = `Started ${stampOf(times.started_at)}`;
+  } else if (r.status === 'assigned' && r.assigned_at) {
+    big = { icon: 'hourglass-outline', text: `Waiting ${formatDurationBetween(r.assigned_at, at)}`, color: '#374151' };
+    small = `Offered ${stampOf(r.assigned_at)}`;
+  }
+
+  const canHold = !!ownerHold?.canHold(r);
+  const canResume = !!ownerHold?.canResume(r);
+  const holding = ownerHold?.busyId === r.id;
+
+  return (
+    <View style={{ gap: 5 }}>
+      <View className="flex-row flex-wrap items-center" style={{ gap: 4 }}>
+        <View className="flex-row items-center rounded-full pl-1.5 pr-2" style={{ height: 22, gap: 4, backgroundColor: onHold ? '#FEF3C7' : chip.bg }}>
+          <Ionicons name={onHold ? 'pause-circle' : STATUS_ICON[chip.label] ?? 'ellipse'} size={12} color={onHold ? '#B45309' : chip.color} />
+          <Text className="text-[11px] font-bold" style={{ color: onHold ? '#B45309' : chip.color }} numberOfLines={1}>
+            {onHold ? 'On hold' : chip.label}
+          </Text>
+        </View>
+        {overdue && stage < 3 && <OverdueChip />}
+        {requested && <Chip label="Hold requested" color="#B45309" bg="#FEF3C7" />}
+        {paid && <Chip label={paid.label} color={paid.color} bg={paid.bg} />}
+      </View>
+
+      <View accessible accessibilityLabel={`Stage: ${stage === 0 ? 'not assigned yet' : STAGES[stage - 1]}`}>
+        <View className="flex-row" style={{ gap: 3 }}>
+          {STAGES.map((name, i) => (
+            <View
+              key={name}
+              style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i < stage ? (i === stage - 1 ? accent : '#0F766E') : '#E5E7EB' }}
+            />
+          ))}
+        </View>
+        <View className="flex-row" style={{ gap: 3, marginTop: 2 }}>
+          {STAGES.map((name, i) => (
+            <Text
+              key={name}
+              className="text-[9.5px]"
+              style={{ flex: 1, color: i === stage - 1 ? accent : '#9CA3AF', fontWeight: i === stage - 1 ? '700' : '500' }}
+              numberOfLines={1}
+            >
+              {name}
+            </Text>
+          ))}
+        </View>
+      </View>
+
+      {big && (
+        <View style={{ gap: 1 }}>
+          <View className="flex-row items-center" style={{ gap: 4 }}>
+            <Ionicons name={big.icon} size={14} color={big.color} />
+            <Text className="text-[12.5px] font-bold" style={{ color: big.color, flexShrink: 1 }} numberOfLines={1}>
+              {big.text}
+            </Text>
+          </View>
+          {!!small && (
+            <Text className="text-[10.5px] text-gray-500" numberOfLines={2}>
+              {small}
+            </Text>
+          )}
+        </View>
+      )}
+
+      {(!!startLabel || canHold || canResume) && (
+        <View className="flex-row flex-wrap" style={{ gap: 6, marginTop: 1 }}>
+          {!!startLabel && <CellButton label={starting ? 'Starting…' : startLabel} icon="play-circle-outline" tone="green" onPress={onStart} disabled={busy || starting} />}
+          {canHold && <CellButton label="Hold" icon="pause-circle-outline" tone="amber" onPress={() => ownerHold!.openHold(r)} disabled={busy || holding} />}
+          {canResume && <CellButton label={holding ? 'Resuming…' : 'Resume'} icon="play-circle" tone="amberSolid" onPress={() => ownerHold!.resume(r)} disabled={busy || holding} />}
+        </View>
+      )}
+    </View>
+  );
+}
+
 const ACTION_TONE = {
   primary: { bg: '#0F766E', border: '#0F766E', fg: '#FFFFFF' },
   ghost: { bg: '#FFFFFF', border: '#D1D5DB', fg: '#374151' },
@@ -907,6 +1078,7 @@ function JobRowCard({
   expanded?: boolean;
 }) {
   const startFor = useContext(StartForThemContext);
+  const ownerHold = useContext(OwnerHoldContext);
   const startable = !!startFor?.canStart(r);
   const open = () => router.push(`/(reseller)/request/${r.id}` as any);
   const chip = r.status === 'in_progress' ? { label: 'Working on it', color: '#166534', bg: '#DCFCE7' } : statusChip(r);
@@ -934,6 +1106,12 @@ function JobRowCard({
       tone: r.hold_status === 'requested' ? 'ghost' : 'primary',
       onPress: () => startFor!.start(r, technicianName(r.technician_id!)),
     });
+  }
+  if (ownerHold?.canHold(r)) {
+    actions.push({ label: 'Hold', icon: 'pause-circle-outline', tone: 'ghost', onPress: () => ownerHold.openHold(r) });
+  }
+  if (ownerHold?.canResume(r)) {
+    actions.push({ label: 'Resume', icon: 'play-circle-outline', tone: 'primary', onPress: () => ownerHold.resume(r) });
   }
   const mainTone = r.hold_status === 'requested' || startable ? 'ghost' : 'primary';
   if (r.technician_id) {
@@ -1197,24 +1375,6 @@ function JobCompactRow({
   const techText = r.technician_id
     ? technicianName(r.technician_id)
     : r.completed_by_name?.trim() || (r.open_to_team ? 'Open to the team' : 'Nobody yet');
-  // When the work began and how long it has been going (a job under way), or when it was offered and
-  // how long it has been waiting for an answer. `now` ticks each minute, so the figure keeps counting.
-  const stamp = (iso: string) => {
-    const d = new Date(iso);
-    const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    return `${numericDateLabel(entryDay(null, iso))}, ${time}`;
-  };
-  const timeLines: string[] = [];
-  if (r.status === 'in_progress') {
-    const begun = times?.started_at;
-    if (begun) {
-      timeLines.push(`Started: ${stamp(begun)}`);
-      timeLines.push(`Running: ${formatDurationBetween(begun, new Date(now))}`);
-    }
-  } else if (r.status === 'assigned' && r.assigned_at) {
-    timeLines.push(`Offered: ${stamp(r.assigned_at)}`);
-    timeLines.push(`Waiting: ${formatDurationBetween(r.assigned_at, new Date(now))}`);
-  }
   const address = r.location_data?.address ?? null;
   return (
     <View
@@ -1328,40 +1488,20 @@ function JobCompactRow({
         </View>
       )}
 
-      {/* How the job stands, as one colored icon card - overdue (if any) right under it, not a job
-          that's unpaid: every job is unpaid until it's billed, so that word said nothing new. */}
-      <View style={{ width: w.status, flexShrink: 0, gap: 3 }}>
-        <View
-          className="self-start flex-row items-center rounded-full pl-1.5 pr-2"
-          style={{ height: 20, gap: 4, backgroundColor: chip.bg }}
-        >
-          <Ionicons name={STATUS_ICON[chip.label] ?? 'ellipse'} size={11} color={chip.color} />
-          <Text className="text-[10.5px] font-bold" style={{ color: chip.color }} numberOfLines={1}>
-            {chip.label}
-          </Text>
-        </View>
-        {overdue && <OverdueChip />}
-        {hold && <Chip label={hold.label} color={hold.color} bg={hold.bg} />}
-        {pay.label !== 'Unpaid' && <Chip label={pay.label} color={pay.color} bg={pay.bg} />}
-        {timeLines.map((line) => (
-          <Text key={line} className="text-[10.5px] text-gray-500" numberOfLines={1}>
-            {line}
-          </Text>
-        ))}
-        {startable && r.technician_id && (
-          <Pressable
-            onPress={() => startFor!.start(r, technicianName(r.technician_id!))}
-            disabled={busy || startFor!.startingId === r.id}
-            accessibilityLabel={`Start the job for ${techText}`}
-            className="self-start flex-row items-center rounded-full disabled:opacity-50"
-            style={{ height: 22, paddingHorizontal: 9, gap: 4, marginTop: 2, backgroundColor: '#166534' }}
-          >
-            <Ionicons name="play-circle-outline" size={12} color="#FFFFFF" />
-            <Text className="text-[10.5px] font-bold text-white" numberOfLines={1}>
-              {startFor!.startingId === r.id ? 'Starting…' : 'Start for them'}
-            </Text>
-          </Pressable>
-        )}
+      {/* Progress: the three-step bar, the time that matters for this stage, and the buttons that move it on. */}
+      <View style={{ width: w.status, flexShrink: 0 }}>
+        <ProgressCell
+          r={r}
+          times={times}
+          now={now}
+          chip={chip}
+          overdue={overdue}
+          paid={pay.label !== 'Unpaid' ? pay : null}
+          startLabel={startable && r.technician_id ? 'Start for them' : null}
+          onStart={() => startFor!.start(r, technicianName(r.technician_id!))}
+          starting={startFor?.startingId === r.id}
+          busy={busy}
+        />
       </View>
 
       {/* Same height and shape as the status card beside it, so the row reads as one family of cards
@@ -1664,6 +1804,7 @@ export function WorkHubPanel({
   useCalendarMode(); // the date button below is drawn again when the AD / BS toggle changes
   const { data: employees } = useMyEmployees(userId);
   const startFor = useStartJobForEmployee(employees);
+  const ownerHold = useOwnerHold(userId);
 
   // The list is this stage's jobs, the newest first - by the date and time each was put in. The
   // customer's name is the job's own, exactly as the job page shows it - the Ledger customer a job
@@ -2203,6 +2344,9 @@ export function WorkHubPanel({
     <StartForThemContext.Provider
       value={{ canStart: startFor.canStart, start: startFor.confirmStart, startingId: startFor.startingId }}
     >
+    <OwnerHoldContext.Provider
+      value={{ canHold: ownerHold.canHold, canResume: ownerHold.canResume, openHold: ownerHold.openHold, resume: ownerHold.resume, busyId: ownerHold.busyId }}
+    >
     <View style={{ gap: wide ? 16 : 14 }} onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)}>
       {header}
       {view === 'board' && (
@@ -2302,7 +2446,9 @@ export function WorkHubPanel({
         busy={sending}
       />
       {markDoneDialog}
+      {ownerHold.modal}
     </View>
+    </OwnerHoldContext.Provider>
     </StartForThemContext.Provider>
   );
 }

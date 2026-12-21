@@ -11,11 +11,19 @@ export function HoldRequestModal({
   submitting,
   onSubmit,
   onClose,
+  title = 'Put this job on hold',
+  description = 'Explain why - this goes straight to the reseller, who can accept or reject it.',
+  submitLabel = 'Request hold',
+  noteRequired = true,
 }: {
   visible: boolean;
   submitting: boolean;
   onSubmit: (note: string) => void;
   onClose: () => void;
+  title?: string;
+  description?: string;
+  submitLabel?: string;
+  noteRequired?: boolean;
 }) {
   const [note, setNote] = useState('');
 
@@ -28,10 +36,8 @@ export function HoldRequestModal({
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <Pressable className="flex-1 items-center justify-center bg-black/40 px-6" onPress={onClose}>
           <Pressable onPress={() => {}} className="w-full max-w-sm rounded-xl bg-white p-4">
-            <Text className="mb-1 text-base font-bold text-gray-900">Put this job on hold</Text>
-            <Text className="mb-3 text-xs text-gray-500">
-              Explain why - this goes straight to the reseller, who can accept or reject it.
-            </Text>
+            <Text className="mb-1 text-base font-bold text-gray-900">{title}</Text>
+            <Text className="mb-3 text-xs text-gray-500">{description}</Text>
             <TextInput
               value={note}
               onChangeText={setNote}
@@ -52,10 +58,10 @@ export function HoldRequestModal({
               </Pressable>
               <Pressable
                 onPress={() => onSubmit(note.trim())}
-                disabled={submitting || !note.trim()}
+                disabled={submitting || (noteRequired && !note.trim())}
                 className="flex-1 items-center rounded-lg bg-amber-600 py-2.5 disabled:opacity-40"
               >
-                <Text className="text-sm font-semibold text-white">{submitting ? 'Sending…' : 'Request hold'}</Text>
+                <Text className="text-sm font-semibold text-white">{submitting ? 'Saving…' : submitLabel}</Text>
               </Pressable>
             </View>
           </Pressable>
