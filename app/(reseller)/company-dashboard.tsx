@@ -8,7 +8,6 @@ import { useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, Image, Modal, useWindowDimensions, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, G, LinearGradient as SvgGradient, Path, Polygon, Line, Stop, Text as SvgText } from 'react-native-svg';
 import { useAuthStore } from '../../lib/hooks/useAuth';
 import { useSupabaseQuery } from '../../lib/hooks/useSupabase';
@@ -645,27 +644,27 @@ export default function CompanyDashboard() {
   const stageAmount = stageRows.reduce((s_, r) => s_ + r.amount, 0);
 
   const hero = (
-    <LinearGradient colors={['#0F172A', '#1E3A8A', '#2563EB']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 20, padding: wide ? 28 : 20 }}>
+    <View style={{ borderRadius: 20, padding: wide ? 28 : 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' }}>
       <View className="flex-row flex-wrap items-center" style={{ gap: 18 }}>
-        <View className="items-center justify-center overflow-hidden rounded-2xl bg-white" style={{ width: 76, height: 76 }}>
+        <View className="items-center justify-center overflow-hidden rounded-2xl bg-white" style={{ width: 76, height: 76, borderWidth: 1, borderColor: '#E5E7EB' }}>
           {logoUrl ? <Image source={{ uri: logoUrl }} style={{ width: 76, height: 76 }} resizeMode="cover" /> : <Ionicons name="business" size={34} color="#1E3A8A" />}
         </View>
         <View style={{ flex: 1, minWidth: 220, gap: 6 }}>
-          <Text className="text-[12px] font-semibold tracking-wider text-blue-200">COMPANY OVERVIEW</Text>
-          <Text className="text-[26px] font-extrabold text-white" numberOfLines={2}>{company}</Text>
-          {profile?.full_name && profile.business_name ? <Text className="text-[13px] text-blue-100">Owner · {profile.full_name}</Text> : null}
+          <Text className="text-[12px] font-semibold tracking-wider text-gray-500">COMPANY OVERVIEW</Text>
+          <Text className="text-[26px] font-extrabold text-gray-900" numberOfLines={2}>{company}</Text>
+          {profile?.full_name && profile.business_name ? <Text className="text-[13px] text-gray-600">Owner · {profile.full_name}</Text> : null}
           <View className="mt-1 flex-row flex-wrap" style={{ columnGap: 16, rowGap: 6 }}>
             {details.map((d) => (
               <View key={d.text} className="flex-row items-center" style={{ gap: 6 }}>
-                <Ionicons name={d.icon} size={14} color="#BFDBFE" />
-                <Text className="text-[12.5px] text-blue-50" numberOfLines={1}>{d.text}</Text>
+                <Ionicons name={d.icon} size={14} color="#6B7280" />
+                <Text className="text-[12.5px] text-gray-700" numberOfLines={1}>{d.text}</Text>
               </View>
             ))}
           </View>
         </View>
-        <Pressable onPress={() => go('/(reseller)/company')} className="flex-row items-center rounded-xl px-4 py-2.5" style={{ gap: 6, backgroundColor: 'rgba(255,255,255,0.16)' }}>
-          <Ionicons name="create-outline" size={16} color="#FFFFFF" />
-          <Text className="text-[13px] font-semibold text-white">Company details</Text>
+        <Pressable onPress={() => go('/(reseller)/company')} className="flex-row items-center rounded-xl px-4 py-2.5" style={{ gap: 6, backgroundColor: '#F3F4F6' }}>
+          <Ionicons name="create-outline" size={16} color="#374151" />
+          <Text className="text-[13px] font-semibold text-gray-800">Company details</Text>
         </Pressable>
       </View>
       <View className="mt-5 flex-row flex-wrap" style={{ gap: 10 }}>
@@ -675,16 +674,16 @@ export default function CompanyDashboard() {
           { label: 'Active jobs', value: String(jobStats.waiting + jobStats.assigned + jobStats.working), icon: 'clipboard-outline' as const, path: '/(reseller)/requests' },
           { label: 'Shop orders open', value: String(jobStats.shopOrders), icon: 'bag-outline' as const, path: '/(reseller)/requests' },
         ].map((s) => (
-          <Pressable key={s.label} onPress={() => go(s.path)} className="flex-row items-center rounded-xl px-3.5 py-2.5" style={{ gap: 10, backgroundColor: 'rgba(255,255,255,0.12)', flexGrow: 1, flexBasis: 150 }}>
-            <Ionicons name={s.icon} size={18} color="#BFDBFE" />
+          <Pressable key={s.label} onPress={() => go(s.path)} className="flex-row items-center rounded-xl px-3.5 py-2.5" style={{ gap: 10, backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#E5E7EB', flexGrow: 1, flexBasis: 150 }}>
+            <Ionicons name={s.icon} size={18} color="#6B7280" />
             <View>
-              <Text className="text-[18px] font-extrabold text-white">{s.value}</Text>
-              <Text className="text-[11.5px] text-blue-100">{s.label}</Text>
+              <Text className="text-[18px] font-extrabold text-gray-900">{s.value}</Text>
+              <Text className="text-[11.5px] text-gray-500">{s.label}</Text>
             </View>
           </Pressable>
         ))}
       </View>
-    </LinearGradient>
+    </View>
   );
 
   // The dropdown lives in the top bar beside the AD / BS switch; its list opens in a modal so no
