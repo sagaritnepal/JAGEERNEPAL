@@ -1,0 +1,24 @@
+# Server rules for jageernepal.com on Hostinger (Apache).
+RewriteEngine On
+
+# Always https, and no www
+RewriteCond %{HTTPS} off [OR]
+RewriteCond %{HTTP_HOST} ^www\. [NC]
+RewriteRule ^(.*)$ https://jageernepal.com/$1 [L,R=301]
+
+# One-page app: any address that is not a real file opens index.html (so a refresh on /jobs still works)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ /index.html [L]
+
+# The service worker and the page must never be cached for long, so updates arrive at once
+<FilesMatch "(sw\.js|index\.html)$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>
+# Built files have a hash in their name and can be cached for a year
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType image/png "access plus 1 month"
+  ExpiresByType font/ttf "access plus 1 year"
+  ExpiresByType application/javascript "access plus 1 year"
+</IfModule>
