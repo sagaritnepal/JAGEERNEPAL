@@ -836,19 +836,20 @@ function Fact({
   const badge = icon || initials ? (
     <View
       className="items-center justify-center rounded-full"
-      style={{ width: 36, height: 36, backgroundColor: initials ? '#374151' : '#F3F4F6' }}
+      style={{ width: roomy ? 36 : 28, height: roomy ? 36 : 28, backgroundColor: initials ? '#374151' : '#F3F4F6' }}
     >
       {initials ? (
-        <Text className="text-[13px] font-bold text-white">{initials}</Text>
+        <Text className="text-[13px] font-bold text-white" style={roomy ? undefined : { fontSize: 11 }}>{initials}</Text>
       ) : (
-        <Ionicons name={icon!} size={18} color="#4B5563" />
+        <Ionicons name={icon!} size={roomy ? 18 : 15} color="#4B5563" />
       )}
     </View>
   ) : null;
   return (
     <View
-      className="flex-row px-4 py-3.5"
-      style={{ gap: 12, backgroundColor: '#FFFFFF', ...(roomy ? (full ? { flexBasis: '100%' } : { flexGrow: 1, flexBasis: 200, minWidth: 200 }) : null) }}
+      className={roomy ? 'flex-row px-4 py-3.5' : 'flex-row px-3 py-3'}
+      // A phone puts two facts side by side (a long one, the customer's request, keeps a row of its own).
+      style={{ gap: roomy ? 12 : 8, backgroundColor: '#FFFFFF', ...(roomy ? (full ? { flexBasis: '100%' } : { flexGrow: 1, flexBasis: 200, minWidth: 200 }) : full ? { flexBasis: '100%' } : { flexGrow: 1, flexBasis: '49%', minWidth: 0 }) }}
     >
       {badge}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -1277,8 +1278,8 @@ function JobRowCard({
           gap: 1,
           borderTopWidth: 1,
           borderTopColor: '#F3F4F6',
-          flexDirection: roomy ? 'row' : 'column',
-          flexWrap: roomy ? 'wrap' : 'nowrap',
+          flexDirection: 'row',
+          flexWrap: 'wrap',
         }}
       >
         {!!customerRequest && (
