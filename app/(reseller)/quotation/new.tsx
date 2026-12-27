@@ -61,7 +61,7 @@ const MANSA_DEFAULTS = {
   clientLabel: 'CLIENT:', addressLabel: 'Address:',
   colItem: 'Item', colSubject: 'Subject', colDescription: 'Description', colMrp: 'MRP', colDiscount: 'Discount', colRate: 'Rate', colQty: 'Qty', colAmount: 'Amount',
   unit: '(NRs.)', totalLabel: 'TOTAL (NRs.)', termsHeading: 'Terms & Conditions:',
-  discountLabel: 'Discount', taxableLabel: 'Taxable Amount', vatLabel: '', vatRate: '13', grandLabel: 'G. Total',
+  discountLabel: 'Discount', taxableLabel: 'Taxable Amount', vatLabel: '', vatRate: '13', grandLabel: 'G. Total', wordsLabel: 'Amount in words:',
   thanks: 'With Thanks & Regards,', behalf: '', signName: '', signTitle: 'Managing Director',
 };
 type MansaCustom = typeof MANSA_DEFAULTS;
@@ -92,6 +92,7 @@ const MANSA_TEXT_FIELDS: [keyof MansaCustom, string, string][] = [
   ['vatLabel', 'VAT label', 'VAT <rate>%'],
   ['vatRate', 'VAT rate %', ''],
   ['grandLabel', 'Grand total label', ''],
+  ['wordsLabel', 'Amount in words label', ''],
   ['termsHeading', 'Terms heading', ''],
   ['thanks', 'Closing line', ''],
   ['behalf', 'On Behalf of line', 'On Behalf of <company>,'],
@@ -140,6 +141,39 @@ function rowUnitPrice(row: ItemRow): number {
   const mrp = parseAmount(row.mrp) ?? 0;
   const discount = parseAmount(row.discount) ?? 0;
   return Math.max(0, mrp - discount);
+}
+
+const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+function below100(n: number): string {
+  return n < 20 ? ONES[n] : `${TENS[Math.floor(n / 10)]}${n % 10 ? ` ${ONES[n % 10]}` : ''}`;
+}
+function below1000(n: number): string {
+  const h = Math.floor(n / 100);
+  const r = n % 100;
+  return [h ? `${ONES[h]} Hundred` : '', r ? below100(r) : ''].filter(Boolean).join(' ');
+}
+/** A whole number in words the Nepali way (Thousand, Lakh, Crore). */
+function intWords(n: number): string {
+  if (n === 0) return '';
+  const crore = Math.floor(n / 10000000);
+  const lakh = Math.floor((n % 10000000) / 100000);
+  const thousand = Math.floor((n % 100000) / 1000);
+  const rest = n % 1000;
+  return [
+    crore ? `${intWords(crore)} Crore` : '',
+    lakh ? `${below100(lakh)} Lakh` : '',
+    thousand ? `${below100(thousand)} Thousand` : '',
+    rest ? below1000(rest) : '',
+  ].filter(Boolean).join(' ');
+}
+/** An amount written out, e.g. "Rupees Twelve Thousand Five Hundred Only". */
+function amountInWords(amount: number): string {
+  const rupees = Math.floor(Math.round(amount * 100) / 100);
+  const paisa = Math.round((amount - rupees) * 100);
+  if (rupees === 0 && paisa === 0) return 'Rupees Zero Only';
+  const text = [intWords(rupees), paisa ? `${rupees ? 'and ' : ''}${below100(paisa)} Paisa` : ''].filter(Boolean).join(' ');
+  return `Rupees ${text} Only`;
 }
 
 function rowAmount(row: ItemRow): number {
@@ -521,22 +555,18 @@ export default function NewQuotation() {
         <tr>${cols.map((c) => `<th>${escapeHtml(c.label)}</th>`).join('')}</tr>
         <tr>${cols.map((c) => `<td style="${cell}font-weight:bold;">${['mrp', 'disc', 'rate', 'amount'].includes(c.key) ? escapeHtml(cz.unit) : ''}</td>`).join('')}</tr>
         ${itemRows}
-        <tr>
-          <td colspan="${n - 3}" style="${cell}"></td>
-          <td colspan="2" style="${cell}font-weight:bold;white-space:nowrap;">${escapeHtml(cz.totalLabel)}</td>
-          <td style="${cell}font-weight:bold;text-align:center;">${fmt(total)}</td>
-        </tr>
-        ${cz.showTax
-          ? [
-              discountAmt > 0 ? [cz.discountLabel, discountAmt] : null,
-              [cz.taxableLabel, taxable],
-              [cz.vatLabel.trim() || `VAT ${cz.vatRate}%`, vatAmt],
-              [cz.grandLabel, grandTotal],
-            ]
-              .filter((r): r is [string, number] => !!r)
-              .map(([label, value]) => `<tr><td colspan="${n - 3}" style="${cell}"></td><td colspan="2" style="${cell}font-weight:bold;white-space:nowrap;">${escapeHtml(label)}</td><td style="${cell}font-weight:bold;text-align:center;">${fmt(value)}</td></tr>`)
-              .join('')
-          : ''}
+        ${(() => {
+          // TOTAL, then Discount / Taxable Amount / VAT / G. Total when switched on; the left cell is ONE merged cell holding the amount in words.
+          const lines: [string, number][] = [[cz.totalLabel, total]];
+          if (cz.showTax) {
+            if (discountAmt > 0) lines.push([cz.discountLabel, discountAmt]);
+            lines.push([cz.taxableLabel, taxable], [cz.vatLabel.trim() || `VAT ${cz.vatRate}%`, vatAmt], [cz.grandLabel, grandTotal]);
+          }
+          const words = `<td colspan="${n - 3}" rowspan="${lines.length}" style="${cell}vertical-align:top;font-weight:bold;"><span style="font-size:11px;font-weight:normal;">${escapeHtml(cz.wordsLabel)}</span><br/>${escapeHtml(amountInWords(cz.showTax ? grandTotal : total))}</td>`;
+          return lines
+            .map(([label, value], i) => `<tr>${i === 0 ? words : ''}<td colspan="2" style="${cell}font-weight:bold;font-size:12px;">${escapeHtml(label)}</td><td style="${cell}font-weight:bold;text-align:center;">${fmt(value)}</td></tr>`)
+            .join('');
+        })()}
       </table>
 
       <div style="margin-top:18px;font-size:13px;font-weight:bold;line-height:1.45;">
@@ -1211,7 +1241,7 @@ export default function NewQuotation() {
             {([
               ['Header', ['companyName', 'address', 'contact', 'reg', 'vat']],
               ['Quote lines', ['quoteLabel', 'dateLabel', 'heading', 'clientLabel', 'addressLabel']],
-              ['Table headings', ['colItem', 'colSubject', 'colDescription', 'colMrp', 'colDiscount', 'colRate', 'colQty', 'colAmount', 'unit', 'totalLabel', 'discountLabel', 'taxableLabel', 'vatLabel', 'vatRate', 'grandLabel']],
+              ['Table headings', ['colItem', 'colSubject', 'colDescription', 'colMrp', 'colDiscount', 'colRate', 'colQty', 'colAmount', 'unit', 'totalLabel', 'discountLabel', 'taxableLabel', 'vatLabel', 'vatRate', 'grandLabel', 'wordsLabel']],
               ['Footer and signature', ['termsHeading', 'thanks', 'behalf', 'signName', 'signTitle']],
             ] as [string, string[]][]).map(([group, keys]) => (
               <View key={group} className="mb-2">
