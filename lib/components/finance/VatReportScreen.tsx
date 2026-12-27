@@ -126,7 +126,7 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
             { label: 'Date (Miti)' },
             { label: 'Invoice No.' },
             { label: `${otherWord} Name` },
-            { label: `${otherWord} PAN` },
+            { label: `${otherWord} VAT/PAN` },
             { label: 'Goods / Services' },
             { label: 'Total (NPR)', align: 'right' },
             { label: 'Taxable Amount', align: 'right' },
@@ -149,7 +149,7 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
       inBarMinWidth: 1240,
       right: (inBar) => (
         <>
-          <ToolbarSearch value={search} onChange={setSearch} placeholder="Search name, PAN, bill" wide={inBar} />
+          <ToolbarSearch value={search} onChange={setSearch} placeholder="Search name, VAT/PAN, bill" wide={inBar} />
           <FilterTabs options={BOOKS} value={book} onChange={setBook} />
           <DateStepFilter
             from={range.from}
@@ -183,9 +183,9 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
         { key: 'party', label: `${otherWord} Name`, width: 170, render: (r) => <Text className="text-[13px] font-medium text-gray-900" numberOfLines={1}>{highlightText(r.party, search)}</Text> },
         {
           key: 'pan',
-          label: `${otherWord} PAN`,
+          label: `${otherWord} VAT/PAN`,
           width: 96,
-          render: (r) => (r.pan ? cell(r.pan) : r.vat > 0 ? <Text className="text-[11.5px] font-bold" style={{ color: '#B45309' }} numberOfLines={1}>No PAN</Text> : cell('')),
+          render: (r) => (r.pan ? cell(r.pan) : r.vat > 0 ? <Text className="text-[11.5px] font-bold" style={{ color: '#B45309' }} numberOfLines={1}>No VAT/PAN</Text> : cell('')),
         },
         { key: 'items', label: 'Goods / Services', render: (r) => cell(r.items) },
         { key: 'total', label: 'Total', width: 92, align: 'right', render: (r) => figure(r.total) },
@@ -202,7 +202,7 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
                 {highlightText(r.party, search)}
               </Text>
               <Text className="text-[11px] text-gray-400" numberOfLines={1}>
-                {[toBsHistoryLabel(r.day), r.billNo ? `Bill ${r.billNo}` : null, r.pan ? `PAN ${r.pan}` : r.vat > 0 ? 'No PAN' : null].filter(Boolean).join(' · ')}
+                {[toBsHistoryLabel(r.day), r.billNo ? `Bill ${r.billNo}` : null, r.pan ? `VAT/PAN ${r.pan}` : r.vat > 0 ? 'No VAT/PAN' : null].filter(Boolean).join(' · ')}
               </Text>
             </View>
           ),
@@ -245,7 +245,7 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
 
       <Text className="px-1 text-[11.5px] leading-[17px] text-gray-400">
         {bookName} for {periodText}. A bill's total includes its VAT; the taxable amount is the total less the VAT Only bills that carry VAT are listed - a bill with no VAT is an ordinary (estimate) bill and is left out.
-        {noPan > 0 ? ` ${noPan} ${noPan === 1 ? 'bill has' : 'bills have'} VAT but no ${otherWord.toLowerCase().replace("'s", '')} PAN - add it on the customer or the bill before filing.` : ''}
+        {noPan > 0 ? ` ${noPan} ${noPan === 1 ? 'bill has' : 'bills have'} VAT but no ${otherWord.toLowerCase().replace("'s", '')} VAT/PAN - add it on the customer or the bill before filing.` : ''}
         {book === 'purchase' ? ' Expense bills that carry VAT are listed here too.' : ''}
       </Text>
     </BookPage>
