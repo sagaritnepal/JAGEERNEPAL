@@ -36,8 +36,6 @@ interface VatRow {
   total: number;
   /** What carries VAT: the total less the VAT. 0 on a bill with no VAT. */
   taxable: number;
-  /** A bill with no VAT on it: its whole total. */
-  nonTaxable: number;
   vat: number;
 }
 
@@ -45,9 +43,9 @@ const dayOf = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10
 
 /** VAT Report: the Sales Book (what VAT was charged) and the Purchase Book (what VAT was paid), by month, laid out as
  * the Inland Revenue Department's registers - date, invoice no., the other party's name and PAN, what was bought or
- * sold, the bill total, the part with no VAT, the taxable amount and the VAT - for filing the monthly return.
- * A bill's total includes its VAT (see the bill form: total = items - discount + VAT). A bill with no VAT counts as
- * non-taxable. Expense bills that carry VAT belong in the Purchase Book too. */
+ * sold, the bill total, the taxable amount and the VAT - for filing the monthly return.
+ * A bill's total includes its VAT (see the bill form: total = items - discount + VAT). A bill with no VAT is an
+ * ordinary (estimate) bill, not a tax invoice, so it is left out. Expense bills that carry VAT belong in the Purchase Book too. */
 export function VatReportScreen({ basePath }: { basePath: string }) {
   const layout = useBookLayout();
   const cameFrom = useCameFrom(basePath);
@@ -74,7 +72,7 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
 
   const rowsOf = (kind: Book): VatRow[] =>
     (transactions ?? [])
-      .filter((t: BusinessTransaction) => (kind === 'sale' ? t.type === 'sale' : t.type === 'purchase' || (t.type === 'expense' && Number(t.vat_amount) > 0)))
+      .filter((t: BusinessTransaction) => (kind === 'sale' ? t.type === 'sale' : t.type === 'purchase' || t.type === 'expense') && Number(t.vat_amount) > 0)
       .map((t): VatRow => {
         const day = dayOf(t.bill_date ?? t.created_at);
         const total = Number(t.amount) || 0;
@@ -88,7 +86,6 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
           items: (t.items ?? []).map((i) => i.description).filter(Boolean).join(', '),
           total,
           taxable: vat > 0 ? total - vat : 0,
-          nonTaxable: vat > 0 ? 0 : total,
           vat,
         };
       })
@@ -102,7 +99,7 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
     () => (needle ? rows.filter((r) => `${r.party} ${r.pan} ${r.billNo} ${r.items}`.toLowerCase().includes(needle)) : rows),
     [rows, needle]
   );
-  const sum = (list: VatRow[], key: 'total' | 'taxable' | 'nonTaxable' | 'vat') => list.reduce((s, r) => s + r[key], 0);
+  const sum = (list: VatRow[], key: 'total' | 'taxable' | 'vat') => list.reduce((s, r) => s + r[key], 0);
   const outputVat = sum(salesRows, 'vat');
   const inputVat = sum(purchaseRows, 'vat');
   const net = outputVat - inputVat;
@@ -121,7 +118,6 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
       summary: [
         { label: 'Taxable amount', value: `NPR ${money(sum(shown, 'taxable'))}` },
         { label: book === 'sale' ? 'VAT charged' : 'VAT paid', value: `NPR ${money(sum(shown, 'vat'))}` },
-        { label: 'Non-taxable', value: `NPR ${money(sum(shown, 'nonTaxable'))}` },
       ],
       sections: [
         {
@@ -133,16 +129,15 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
             { label: `${otherWord} PAN` },
             { label: 'Goods / Services' },
             { label: 'Total (NPR)', align: 'right' },
-            { label: 'Non-taxable', align: 'right' },
             { label: 'Taxable Amount', align: 'right' },
             { label: 'VAT', align: 'right' },
           ],
-          rows: shown.map((r, n) => [String(n + 1), toBsHistoryLabel(r.day), r.billNo, r.party, r.pan, r.items, money(r.total), r.nonTaxable ? money(r.nonTaxable) : '', r.taxable ? money(r.taxable) : '', r.vat ? money(r.vat) : '']),
-          footer: ['', '', '', '', '', 'Total', money(sum(shown, 'total')), money(sum(shown, 'nonTaxable')), money(sum(shown, 'taxable')), money(sum(shown, 'vat'))],
+          rows: shown.map((r, n) => [String(n + 1), toBsHistoryLabel(r.day), r.billNo, r.party, r.pan, r.items, money(r.total), r.taxable ? money(r.taxable) : '', r.vat ? money(r.vat) : '']),
+          footer: ['', '', '', '', '', 'Total', money(sum(shown, 'total')), money(sum(shown, 'taxable')), money(sum(shown, 'vat'))],
           emptyText: 'No bills in this period.',
         },
       ],
-      note: `Output VAT ${money(outputVat)} less input VAT ${money(inputVat)} = ${net >= 0 ? 'VAT payable' : 'VAT credit'} NPR ${money(Math.abs(net))}. A bill with no VAT is shown as non-taxable.`,
+      note: `Output VAT ${money(outputVat)} less input VAT ${money(inputVat)} = ${net >= 0 ? 'VAT payable' : 'VAT credit'} NPR ${money(Math.abs(net))}.`,
     };
   }
   const reportButtons = useReportActions(() => buildReport());
@@ -194,7 +189,6 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
         },
         { key: 'items', label: 'Goods / Services', render: (r) => cell(r.items) },
         { key: 'total', label: 'Total', width: 92, align: 'right', render: (r) => figure(r.total) },
-        { key: 'non', label: 'Non-taxable', width: 96, align: 'right', render: (r) => figure(r.nonTaxable, '#6B7280') },
         { key: 'taxable', label: 'Taxable', width: 92, align: 'right', render: (r) => figure(r.taxable) },
         { key: 'vat', label: 'VAT', width: 80, align: 'right', render: (r) => figure(r.vat, '#1D4ED8') },
       ]
@@ -242,7 +236,6 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
             label: `${shown.length} ${shown.length === 1 ? 'bill' : 'bills'} · Total`,
             cells: {
               total: <Text className="text-[13px] font-extrabold text-gray-900">{money(sum(shown, 'total'))}</Text>,
-              non: <Text className="text-[13px] font-extrabold text-gray-900">{money(sum(shown, 'nonTaxable'))}</Text>,
               taxable: <Text className="text-[13px] font-extrabold text-gray-900">{money(sum(shown, 'taxable'))}</Text>,
               vat: <Text className="text-[13px] font-extrabold" style={{ color: '#1D4ED8' }}>{money(sum(shown, 'vat'))}</Text>,
             },
@@ -251,7 +244,7 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
       )}
 
       <Text className="px-1 text-[11.5px] leading-[17px] text-gray-400">
-        {bookName} for {periodText}. A bill's total includes its VAT; the taxable amount is the total less the VAT, and a bill with no VAT counts as non-taxable.
+        {bookName} for {periodText}. A bill's total includes its VAT; the taxable amount is the total less the VAT Only bills that carry VAT are listed - a bill with no VAT is an ordinary (estimate) bill and is left out.
         {noPan > 0 ? ` ${noPan} ${noPan === 1 ? 'bill has' : 'bills have'} VAT but no ${otherWord.toLowerCase().replace("'s", '')} PAN - add it on the customer or the bill before filing.` : ''}
         {book === 'purchase' ? ' Expense bills that carry VAT are listed here too.' : ''}
       </Text>
