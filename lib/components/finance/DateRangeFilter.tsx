@@ -232,7 +232,7 @@ function DateFilterDropdown({ from, to, onApply, idleLabel = 'Filter', shortcuts
     >
       <View className="flex-1">
         <Text className="text-sm font-semibold text-gray-900" numberOfLines={1}>{label}</Text>
-        {sub ? <Text className="mt-0.5 text-xs text-gray-500" numberOfLines={1}>{sub}</Text> : null}
+        {sub ? <Text className="mt-0.5 text-xs text-gray-500" numberOfLines={1} style={{ textTransform: 'none' }}>{sub}</Text> : null}
       </View>
       <View className="h-5 w-5 items-center justify-center rounded-full border-2" style={{ borderColor: on ? '#10B981' : '#CBD5E1' }}>
         {on ? <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: '#10B981' }} /> : null}
@@ -244,7 +244,7 @@ function DateFilterDropdown({ from, to, onApply, idleLabel = 'Filter', shortcuts
     <View className="rounded-xl border border-gray-200 bg-white px-4 py-3">
       <Text className="mb-1 text-xs font-semibold text-gray-500">{label}</Text>
       <DateField value={value} onChange={(v) => v && set(v)} />
-      {value ? <Text className="mt-1 text-xs text-gray-500">{longDay(value, otherMode(mode))}</Text> : null}
+      {value ? <Text className="mt-1 text-xs text-gray-500" style={{ textTransform: 'none' }}>{longDay(value, otherMode(mode))}</Text> : null}
     </View>
   );
 

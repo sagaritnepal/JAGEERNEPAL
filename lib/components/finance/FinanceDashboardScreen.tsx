@@ -55,6 +55,7 @@ export const FINANCE_WIDE_ROUTES = [
   '/to-receive',
   '/to-give',
   '/ageing-report',
+  '/vat-report',
   '/bank-accounts',
   '/bank-balances',
   '/import-statement',

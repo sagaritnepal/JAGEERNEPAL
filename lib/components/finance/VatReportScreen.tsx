@@ -243,7 +243,7 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
         />
       )}
 
-      <Text className="px-1 text-[11.5px] leading-[17px] text-gray-400">
+      <Text className="px-1 text-[11.5px] leading-[17px] text-gray-400" style={{ textTransform: 'none' }}>
         {bookName} for {periodText}. A bill's total includes its VAT; the taxable amount is the total less the VAT Only bills that carry VAT are listed - a bill with no VAT is an ordinary (estimate) bill and is left out.
         {noPan > 0 ? ` ${noPan} ${noPan === 1 ? 'bill has' : 'bills have'} VAT but no ${otherWord.toLowerCase().replace("'s", '')} VAT/PAN - add it on the customer or the bill before filing.` : ''}
         {book === 'purchase' ? ' Expense bills that carry VAT are listed here too.' : ''}
