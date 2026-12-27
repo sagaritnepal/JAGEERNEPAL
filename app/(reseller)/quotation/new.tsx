@@ -290,7 +290,7 @@ export default function NewQuotation() {
     const bs = adStringToBsOrToday(date);
     const bsDate = `${bs.year}-${String(bs.month + 1).padStart(2, '0')}-${String(bs.date).padStart(2, '0')}`;
     const cell = 'border:1px solid #000;padding:5px 6px;';
-    const money = (v: string) => (parseAmount(v) != null ? parseAmount(v)!.toLocaleString() : '');
+    const money = (v: string) => (parseAmount(v) != null ? String(parseAmount(v)) : '');
     const filled = items.filter(isFilledRow);
     const itemRows = filled
       .map((row, n) => {
@@ -303,7 +303,7 @@ export default function NewQuotation() {
           <td style="${cell}text-align:center;font-weight:bold;">${money(row.discount)}</td>
           <td style="${cell}text-align:center;font-weight:bold;">${money(row.rate)}</td>
           <td style="${cell}text-align:center;font-weight:bold;">${escapeHtml(row.qty)}</td>
-          <td style="${cell}text-align:center;font-weight:bold;">${rowAmount(row).toLocaleString()}</td>
+          <td style="${cell}text-align:center;font-weight:bold;">${rowAmount(row)}</td>
         </tr>`;
       })
       .join('');
@@ -314,16 +314,16 @@ export default function NewQuotation() {
       .map((l) => l.trim())
       .filter(Boolean)
       .map((l) => {
-        if (l.startsWith('-')) return `<div style="margin-left:34px;">- &nbsp;${escapeHtml(l.replace(/^-\s*/, ''))}</div>`;
+        if (l.startsWith('-')) return `<div style="margin-left:60px;">- &nbsp;${escapeHtml(l.replace(/^-\s*/, ''))}</div>`;
         n += 1;
-        return `<div><span style="display:inline-block;width:28px;text-align:right;margin-right:6px;">${n}.</span>${escapeHtml(l)}</div>`;
+        return `<div style="display:flex;"><span style="flex:none;width:34px;text-align:right;padding-right:8px;">${n}.</span><span>${escapeHtml(l)}</span></div>`;
       })
       .join('');
 
     return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
       @page { size: A4; margin: 14mm 14mm; }
       body { font-family: Calibri, Carlito, Arial, sans-serif; color: #000; margin: 0; padding: 0; }
-      table { width: 100%; border-collapse: collapse; }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
       td, th { font-size: 13px; }
       th { border: 1px solid #000; padding: 5px 6px; text-align: left; font-weight: bold; }
     </style></head><body>
@@ -335,7 +335,7 @@ export default function NewQuotation() {
         </div>
       </div>
 
-      <div style="text-align:center;margin-top:20px;">
+      <div style="text-align:center;margin-top:10px;">
         <div style="font-size:42px;font-weight:bold;text-decoration:underline;line-height:1.1;">${escapeHtml(businessName.toUpperCase())}</div>
         ${profile?.business_address ? `<div style="font-size:17px;font-weight:bold;text-decoration:underline;margin-top:6px;">${escapeHtml(profile.business_address.toUpperCase())}</div>` : ''}
         ${profile?.business_phone ? `<div style="font-size:13px;font-weight:bold;margin-top:8px;">Contact No.: ${escapeHtml(profile.business_phone)}</div>` : ''}
@@ -348,13 +348,14 @@ export default function NewQuotation() {
       <div style="text-align:center;font-size:22px;font-weight:bold;text-decoration:underline;margin:4px 0 8px;">Quotation${subject ? ` for ${escapeHtml(subject)}` : ''}</div>
 
       <table>
+        <colgroup><col style="width:8%"/><col style="width:19%"/><col style="width:31%"/><col style="width:9%"/><col style="width:10%"/><col style="width:9%"/><col style="width:6%"/><col style="width:8%"/></colgroup>
         <tr>
           <td colspan="5" style="${cell}font-weight:bold;">CLIENT: &nbsp;${escapeHtml(clientName)}</td>
           <td colspan="3" style="${cell}font-weight:bold;">Address: ${escapeHtml(clientAddress)}</td>
         </tr>
         <tr>
-          <th style="width:9%;">Item</th><th style="width:16%;">Subject</th><th>Description</th>
-          <th style="width:8%;">MRP</th><th style="width:10%;">Discount</th><th style="width:9%;">Rate</th><th style="width:7%;">Qty</th><th style="width:11%;">Amount</th>
+          <th style="width:8%;">Item</th><th style="width:19%;">Subject</th><th style="width:30%;">Description</th>
+          <th style="width:9%;">MRP</th><th style="width:11%;">Discount</th><th style="width:9%;">Rate</th><th style="width:6%;">Qty</th><th style="width:8%;">Amount</th>
         </tr>
         <tr>
           <td style="${cell}"></td><td style="${cell}"></td><td style="${cell}"></td>
@@ -363,9 +364,9 @@ export default function NewQuotation() {
         </tr>
         ${itemRows}
         <tr>
-          <td colspan="6" style="${cell}"></td>
-          <td style="${cell}font-weight:bold;white-space:nowrap;">TOTAL (NRs.)</td>
-          <td style="${cell}font-weight:bold;text-align:center;">${total.toLocaleString()}</td>
+          <td colspan="5" style="${cell}"></td>
+          <td colspan="2" style="${cell}font-weight:bold;white-space:nowrap;">TOTAL (NRs.)</td>
+          <td style="${cell}font-weight:bold;text-align:center;">${total}</td>
         </tr>
       </table>
 
@@ -374,10 +375,10 @@ export default function NewQuotation() {
         ${termsHtml}
       </div>
 
-      <div style="margin-top:34px;font-size:13px;font-weight:bold;line-height:1.45;">
+      <div style="margin-top:22px;font-size:13px;font-weight:bold;line-height:1.4;">
         With Thanks &amp; Regards,<br/>
         On Behalf of ${escapeHtml(businessName.replace(/\s+(pvt\.?|private)\s*\.?\s*(ltd\.?|limited)\.?$/i, '').replace(/\b(\w)(\w*)/g, (_m, a: string, b: string) => a.toUpperCase() + b.toLowerCase()))},<br/>
-        <br/><br/>
+        <br/>
         ${escapeHtml(salespersonName)}<br/>
         Managing Director
       </div>
