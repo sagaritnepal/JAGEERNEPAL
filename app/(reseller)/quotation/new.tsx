@@ -1185,17 +1185,29 @@ export default function NewQuotation() {
                 ))}
               </View>
             </View>
-            {MANSA_TEXT_FIELDS.map(([k, label, hint]) => (
-              <View key={k} className="mb-2">
-                <Text className="mb-1 text-xs font-medium text-gray-600">{label}</Text>
-                <TextInput
-                  value={String(cz[k])}
-                  onChangeText={(v) => setC(k, v as never)}
-                  placeholder={hint || undefined}
-                  placeholderTextColor="#9CA3AF"
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-                  style={{ textTransform: 'none' }}
-                />
+            {([
+              ['Header', ['companyName', 'address', 'contact', 'reg', 'vat']],
+              ['Quote lines', ['quoteLabel', 'dateLabel', 'heading', 'clientLabel', 'addressLabel']],
+              ['Table headings', ['colItem', 'colSubject', 'colDescription', 'colMrp', 'colDiscount', 'colRate', 'colQty', 'colAmount', 'unit', 'totalLabel']],
+              ['Footer and signature', ['termsHeading', 'thanks', 'behalf', 'signName', 'signTitle']],
+            ] as [string, string[]][]).map(([group, keys]) => (
+              <View key={group} className="mb-2">
+                <Text className="mb-1 text-[10px] font-semibold uppercase text-gray-500">{group}</Text>
+                <View className="flex-row flex-wrap" style={{ gap: 6 }}>
+                  {MANSA_TEXT_FIELDS.filter(([k]) => keys.includes(k)).map(([k, label, hint]) => (
+                    <View key={k} style={{ flexBasis: '31%', flexGrow: 1, minWidth: 140 }}>
+                      <Text className="mb-0.5 text-[10px] font-medium text-gray-500" numberOfLines={1}>{label}</Text>
+                      <TextInput
+                        value={String(cz[k])}
+                        onChangeText={(v) => setC(k, v as never)}
+                        placeholder={hint || undefined}
+                        placeholderTextColor="#9CA3AF"
+                        className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-[12px]"
+                        style={{ textTransform: 'none' }}
+                      />
+                    </View>
+                  ))}
+                </View>
               </View>
             ))}
             <Pressable onPress={() => setCz(MANSA_DEFAULTS)} className="mt-1 self-start rounded-lg border border-gray-300 px-3 py-2">
