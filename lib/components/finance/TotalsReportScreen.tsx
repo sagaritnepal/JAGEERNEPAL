@@ -316,23 +316,32 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
     }
     return costLookup.products.get(key) ?? null;
   };
+  /** Is this cost per unit too far above the selling rate to be real? A cable bought by the roll and sold by the
+   * metre ("4,800" a roll against "30" a metre) is a different unit, not a loss: its profit cannot be worked out
+   * from the bills, so it is left out of Cost and Profit and flagged instead. */
+  const unitDiffers = (cost: number, saleRate: number) => saleRate > 0 && cost > saleRate * 10;
   /** A sale bill's product lines against what they cost: the cost of the lines that have one, the profit on them,
-   * and how many lines have no purchase on record. */
+   * how many lines have no purchase on record, and how many are in a different unit from the purchase. */
   const figuresOf = (e: Entry) => {
     let cost = 0;
     let profit = 0;
     let missing = 0;
+    let unit = 0;
     for (const it of e.tx?.items ?? []) {
       const rate = costOfLine(it.description, e.date);
       if (rate == null) {
         missing += 1;
         continue;
       }
+      if (unitDiffers(rate, Number(it.rate))) {
+        unit += 1;
+        continue;
+      }
       const lineCost = Number(it.qty) * rate;
       cost += lineCost;
       profit += Number(it.amount) - lineCost;
     }
-    return { cost, profit, missing };
+    return { cost, profit, missing, unit };
   };
   // Each saved customer / vendor's Ledger type (Vendor, Customer, Employee ...), by id.
   const ledgerTypeById = useMemo(() => {
@@ -1209,7 +1218,8 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
                   const isProduct = (e.tx?.items ?? []).includes(it as never);
                   const rate = isProduct ? costOfLine(it.description, e.date) : null;
                   if (!isProduct) return (<><Text className="w-20 text-right text-[12.5px] text-gray-300">—</Text><Text className="w-20 text-right text-[12.5px] text-gray-300">—</Text></>);
-                  if (rate == null) return (<Text className="text-right text-[11px] font-bold" style={{ width: 160, color: '#B45309' }} numberOfLines={1}>No purchase on record</Text>);
+                  if (rate == null) return (<Text className="text-right text-[11px] font-bold" style={{ width: 168, color: '#B45309' }} numberOfLines={1}>No purchase on record</Text>);
+                  if (unitDiffers(rate, Number(it.rate))) return (<Text className="text-right text-[11px] font-bold" style={{ width: 168, color: '#6B7280' }} numberOfLines={1}>Bought in another unit</Text>);
                   const profit = Number(it.amount) - Number(it.qty) * rate;
                   return (
                     <>
@@ -1331,6 +1341,11 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
               {f.missing} no purchase
             </Text>
           )}
+          {f.unit > 0 && (
+            <Text className="text-[10.5px] font-bold" style={{ color: '#6B7280' }} numberOfLines={1}>
+              {f.unit} unit differs
+            </Text>
+          )}
         </View>
       );
     },
@@ -1388,7 +1403,7 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
                   [e.itemNames, e.modelNames].filter(Boolean).join(' · ') || null,
                   toBsHistoryLabel(e.date.slice(0, 10)),
                   showsBillDetail ? e.remark || null : e.billNo ? `Bill ${e.billNo}` : null,
-                  kind === 'sale' && (e.tx?.items ?? []).length > 0 ? (() => { const f = figuresOf(e); return f.cost > 0 ? `Profit ${money(f.profit)}${f.missing ? ` · ${f.missing} no purchase` : ''}` : f.missing ? `${f.missing} no purchase` : null; })() : null,
+                  kind === 'sale' && (e.tx?.items ?? []).length > 0 ? (() => { const f = figuresOf(e); const flags = [f.missing ? `${f.missing} no purchase` : null, f.unit ? `${f.unit} unit differs` : null].filter(Boolean).join(' · '); return f.cost > 0 ? `Profit ${money(f.profit)}${flags ? ` · ${flags}` : ''}` : flags || null; })() : null,
                   e.ledgerType || null,
                 ]
                   .filter(Boolean)
