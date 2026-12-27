@@ -49,7 +49,7 @@ type QuoteTemplate = 'mansa' | 'standard';
 // the form already says (company name, address, phone, REG / VAT, the signature name and the "On Behalf of" line).
 // The table designs the template editor offers.
 const TABLE_DESIGNS: [string, string][] = [
-  ['grid', 'Boxed'], ['rows', 'Lines only'], ['frame', 'Frame'], ['zebra', 'Striped'],
+  ['grid', 'Boxed'], ['rows', 'Lines only'], ['frame', 'Frame'],
   ['modern', 'Modern header'], ['minimal', 'Minimal'], ['double', 'Double border'], ['dotted', 'Dotted'],
 ];
 
@@ -449,7 +449,7 @@ export default function NewQuotation() {
         const description = [row.subject, row.model.trim() ? `Model: ${row.model.trim()}` : '', row.description].filter((t) => t && t.trim());
         const td = (k: string, html: string) =>
           !has(k) ? '' : `<td style="${cell}text-align:center;font-weight:bold;${k === 'item' ? "vertical-align:top;font-family:'Times New Roman',serif;" : ''}">${html}</td>`;
-        return `<tr${(ts === 'zebra' || ts === 'minimal') && i % 2 === 1 ? ' style="background:#F3F4F6;"' : ''}>
+        return `<tr${ts === 'minimal' && i % 2 === 1 ? ' style="background:#F3F4F6;"' : ''}>
           ${td('item', `${i + 1}.`)}
           <td style="${cell}text-align:center;">${row.photoUrl ? `<img src="${row.photoUrl}" style="max-width:110px;max-height:90px;object-fit:contain;" />` : ''}</td>
           ${td('desc', description.map((t) => escapeHtml(t).replace(/\n/g, '<br/>')).join('<br/>'))}
