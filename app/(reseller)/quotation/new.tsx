@@ -1,6 +1,6 @@
 // app/(reseller)/quotation/new.tsx
-import { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, Image, Platform, useWindowDimensions } from 'react-native';
+import { createElement, useEffect, useMemo, useState } from 'react';
+import { View, Text, TextInput, Pressable, ScrollView, Image, Modal, Platform, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -188,6 +188,7 @@ export default function NewQuotation() {
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
   const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
 
   // A phone browser is still Platform.OS === 'web', so the two-column layout
   // also needs the width the sidebar shell itself switches on.
@@ -520,6 +521,18 @@ export default function NewQuotation() {
         ${escapeHtml(salespersonPhone)}
       </div>
     </body></html>`;
+  }
+
+  // Shows the quotation exactly as it will print, without saving anything: a window over the form on the web, the system's own
+  // print preview on a phone.
+  async function handlePreview() {
+    let logo: string | null = null;
+    if (profile?.business_logo_path) {
+      logo = supabase.storage.from('business-assets').getPublicUrl(profile.business_logo_path).data.publicUrl;
+    }
+    const html = buildQuotationHtml(logo);
+    if (Platform.OS === 'web') setPreviewHtml(html);
+    else await Print.printAsync({ html });
   }
 
   async function handleGenerate() {
@@ -943,16 +956,45 @@ export default function NewQuotation() {
     ) : null;
 
   const generateButton = (
-    <Pressable
-      onPress={handleGenerate}
-      disabled={generating}
-      className="items-center rounded-lg bg-blue-600 py-3 disabled:opacity-50"
-    >
-      <Text className="text-base font-semibold text-white">{generating ? 'Generating…' : 'Generate PDF'}</Text>
-    </Pressable>
+    <View style={{ gap: 8 }}>
+      <Pressable onPress={handlePreview} className="items-center rounded-lg border border-blue-600 bg-white py-3">
+        <Text className="text-base font-semibold text-blue-600">Preview</Text>
+      </Pressable>
+      <Pressable
+        onPress={handleGenerate}
+        disabled={generating}
+        className="items-center rounded-lg bg-blue-600 py-3 disabled:opacity-50"
+      >
+        <Text className="text-base font-semibold text-white">{generating ? 'Generating…' : 'Generate PDF'}</Text>
+      </Pressable>
+    </View>
+  );
+
+  const previewModal = (
+    <Modal visible={previewHtml != null} transparent animationType="fade" onRequestClose={() => setPreviewHtml(null)}>
+      <Pressable className="flex-1 items-center justify-center bg-black/50 p-4" onPress={() => setPreviewHtml(null)}>
+        <Pressable
+          onPress={() => {}}
+          className="overflow-hidden rounded-2xl bg-white"
+          style={{ width: '100%', maxWidth: 820, height: '94%' }}
+        >
+          <View className="flex-row items-center justify-between border-b border-gray-100 px-5 py-3">
+            <Text className="text-base font-bold text-gray-900">Preview</Text>
+            <Pressable onPress={() => setPreviewHtml(null)} hitSlop={8} accessibilityLabel="Close preview">
+              <Ionicons name="close" size={22} color="#374151" />
+            </Pressable>
+          </View>
+          {previewHtml != null && Platform.OS === 'web'
+            ? createElement('iframe', { srcDoc: previewHtml, title: 'Quotation preview', style: { flex: 1, border: 0, width: '100%', backgroundColor: '#FFFFFF' } })
+            : null}
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 
   return (
+    <>
+    {previewModal}
     <ScrollView className={wide ? 'flex-1 bg-gray-50 px-8 pt-5' : 'flex-1 bg-gray-50 px-6 pt-4'} contentContainerStyle={{ paddingBottom: 100 }}>
       <Text className="mb-4 text-2xl font-bold text-gray-900">Generate Quotation</Text>
 
@@ -996,5 +1038,6 @@ export default function NewQuotation() {
         onClose={() => setPickerRowIndex(null)}
       />
     </ScrollView>
+    </>
   );
 }
