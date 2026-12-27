@@ -1346,20 +1346,6 @@ export default function NewQuotation() {
   // Wide web: the whole entry form on one screen - small boxes, items as table rows, Terms and Design folded away until opened.
   const sm = 'rounded-md border border-gray-300 bg-white px-2 py-1.5 text-[12px]';
   const lbl = 'mb-0.5 text-[10px] font-semibold uppercase text-gray-500';
-  const pin = 'text-[12px]';
-  const pinStyle = { borderBottomWidth: 1, borderBottomColor: '#CBD5E1', borderStyle: 'dashed', paddingVertical: 2, paddingHorizontal: 2, outlineStyle: 'none' } as unknown as import('react-native').TextStyle;
-  const logoUrl = profile?.business_logo_path ? supabase.storage.from('business-assets').getPublicUrl(profile.business_logo_path).data.publicUrl : null;
-  // The sheet's columns, as the printed table has them: key, share of the width, heading.
-  const paperCols: [string, number, string][] = [
-    ['item', 0.6, cz.colItem],
-    ['subject', 1.3, cz.colSubject],
-    ['desc', 3, cz.colDescription],
-    ...(cz.showMrp ? ([['mrp', 1, cz.colMrp]] as [string, number, string][]) : []),
-    ...(cz.showDiscount ? ([['disc', 1, cz.colDiscount]] as [string, number, string][]) : []),
-    ['rate', 1, cz.colRate],
-    ['qty', 1, cz.colQty],
-    ['amount', 1.1, cz.colAmount],
-  ];
   const compactForm = (
     <View>
       {!hasBusinessInfo || editingBusiness ? businessSection : null}
@@ -1373,154 +1359,80 @@ export default function NewQuotation() {
         </View>
         {templateChips}
       </View>
-      {/* The form is drawn like the quotation itself: heading, quote no. and date, the table with the client row, the items and
-          the totals block, then the signature - fill it in on the sheet. */}
-      <View style={{ borderWidth: 1, borderColor: '#D1D5DB', backgroundColor: '#FFFFFF', padding: 14, borderRadius: 4 }}>
-        <View className="mb-2 flex-row items-start justify-between">
-          <View style={{ width: 56, height: 40, justifyContent: 'center' }}>
-            {cz.showLogo && logoUrl ? <Image source={{ uri: logoUrl }} style={{ width: 56, height: 40 }} resizeMode="contain" /> : null}
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>REG. NO: {(cz.reg || profile?.business_reg_no || '').trim()}</Text>
-            <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>VAT NO: {(cz.vat || profile?.business_vat_no || '').trim()}</Text>
-          </View>
-        </View>
-        <Text className="text-center text-[22px] font-extrabold" style={{ color: cz.accent, textDecorationLine: 'underline', fontFamily: cz.font }} numberOfLines={1}>
-          {(cz.companyName || businessName || 'Your company').toUpperCase()}
-        </Text>
-        <Text className="mb-2 text-center text-[11px] font-bold" style={{ textTransform: 'none' }}>
-          {[cz.address || profile?.business_address, cz.contact || (profile?.business_phone ? `Contact No.: ${profile.business_phone}` : '')].filter(Boolean).join('  |  ')}
-        </Text>
-        <View className="mb-1 flex-row items-end justify-between" style={{ gap: 12 }}>
-          <View className="flex-row items-end" style={{ flex: 1 }}>
-            <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.quoteLabel} </Text>
-            <TextInput value={quoteNo} onChangeText={(v) => { setQuoteNo(v); setQuoteNoTouched(true); }} className={pin} style={{ flex: 1, ...pinStyle }} />
-          </View>
-          <View className="flex-row items-end" style={{ width: 210 }}>
-            <Text className="mr-1 text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.dateLabel}</Text>
-            <View style={{ flex: 1 }}><DateField value={date} onChange={setDate} /></View>
-          </View>
-        </View>
-        <View className="mb-2 flex-row items-end justify-center">
-          <Text className="text-[15px] font-extrabold" style={{ textDecorationLine: 'underline', textTransform: 'none' }}>{cz.heading.trim() ? '' : 'Quotation for '}</Text>
-          <TextInput value={cz.heading.trim() ? cz.heading : subject} onChangeText={cz.heading.trim() ? (v) => setC('heading', v) : setSubject} placeholder="subject, e.g. 4MP CCTV System" className={pin} style={{ minWidth: 200, textAlign: 'center', fontWeight: '800', ...pinStyle }} />
-        </View>
-
-        <View style={{ borderWidth: 1, borderColor: cz.accent }}>
-          <View className="flex-row" style={{ borderBottomWidth: 1, borderColor: cz.accent }}>
-            <Pressable onPress={() => setClientPickerOpen(true)} style={{ flex: 1.3, padding: 5, borderRightWidth: 1, borderColor: cz.accent }} accessibilityRole="button" accessibilityLabel="Pick a client">
-              <View pointerEvents="none" className="flex-row items-center">
-                <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.clientLabel} </Text>
-                <TextInput value={clientName} editable={false} placeholder="tap to pick a customer" className="flex-1 text-[12px]" />
-                <Ionicons name="search" size={12} color="#9CA3AF" />
-              </View>
-            </Pressable>
-            <View className="flex-row items-center" style={{ flex: 1, padding: 5 }}>
-              <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.addressLabel} </Text>
-              <TextInput value={clientAddress} onChangeText={setClientAddress} placeholder="client address" className="flex-1 text-[12px]" />
+      <View className="mb-2 flex-row" style={{ gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Text className={lbl}>Client</Text>
+          <Pressable onPress={() => setClientPickerOpen(true)} accessibilityRole="button" accessibilityLabel="Pick a client">
+            <View pointerEvents="none" className={`flex-row items-center ${sm}`}>
+              <TextInput value={clientName} editable={false} placeholder="Tap to pick a customer" className="flex-1 text-[12px]" />
+              <Ionicons name="search" size={13} color="#9CA3AF" />
             </View>
-          </View>
-          <View className="flex-row" style={{ borderBottomWidth: 1, borderColor: cz.accent, backgroundColor: cz.headerFill || undefined }}>
-            {paperCols.map(([k, w, label], i) => (
-              <Text key={k} className="text-[11px] font-bold" style={{ flex: w, padding: 4, borderLeftWidth: i ? 1 : 0, borderColor: cz.accent, textTransform: 'none' }}>{label}</Text>
-            ))}
-          </View>
-          {items.map((row, index) => {
-            const cellStyle = (i: number, w: number) => ({ flex: w, minWidth: 0, borderLeftWidth: i ? 1 : 0, borderColor: cz.accent, padding: 3 } as const);
-            return (
-              <View key={index} className="flex-row" style={{ borderBottomWidth: 1, borderColor: cz.accent }}>
-                {paperCols.map(([k, w], i) => {
-                  if (k === 'item') {
-                    return (
-                      <View key={k} style={{ ...cellStyle(i, w), alignItems: 'center' }}>
-                        <Text className="text-[11px] font-bold">{index + 1}.</Text>
-                        <Pressable onPress={() => removeRow(index)} hitSlop={6}><Ionicons name="trash-outline" size={12} color="#DC2626" /></Pressable>
-                      </View>
-                    );
-                  }
-                  if (k === 'subject') {
-                    return (
-                      <View key={k} style={{ ...cellStyle(i, w), alignItems: 'center' }}>
-                        <Pressable onPress={() => setPickerRowIndex(index)} className="h-[44px] w-[56px] items-center justify-center overflow-hidden bg-gray-50">
-                          {row.photoUrl ? <Image source={{ uri: row.photoUrl }} className="h-full w-full" resizeMode="contain" /> : <Ionicons name="images-outline" size={16} color="#9CA3AF" />}
-                        </Pressable>
-                      </View>
-                    );
-                  }
-                  if (k === 'desc') {
-                    return (
-                      <View key={k} style={cellStyle(i, w)}>
-                        <TextInput value={row.subject} onChangeText={(v) => updateRow(index, { subject: v })} onFocus={() => { if (!row.subject.trim()) setPickerRowIndex(index); }} placeholder="Pick from inventory" className="text-[12px] font-bold" style={pinStyle} />
-                        <TextInput value={row.description} onChangeText={(v) => updateRow(index, { description: v })} placeholder="Model / spec" multiline className="mt-0.5 text-[11px]" style={{ ...pinStyle, textTransform: 'none', minHeight: 30 }} />
-                      </View>
-                    );
-                  }
-                  if (k === 'amount') {
-                    return <Text key={k} className="text-center text-[12px] font-bold" style={{ ...cellStyle(i, w), paddingTop: 6 }} numberOfLines={1}>{fmt(rowAmount(row))}</Text>;
-                  }
-                  const field = k === 'mrp' ? 'mrp' : k === 'disc' ? 'discount' : k === 'rate' ? 'rate' : k === 'qty' ? 'qty' : 'unit';
-                  return (
-                    <View key={k} style={cellStyle(i, w)}>
-                      <TextInput
-                        value={row[field as 'mrp']}
-                        onChangeText={(v) => updateRow(index, { [field]: field === 'qty' ? digitsInput(v) : field === 'unit' ? v : decimalInput(v) })}
-                        keyboardType={field === 'unit' ? 'default' : 'numeric'}
-                        placeholder={field === 'qty' ? '1' : field === 'unit' ? 'unit' : '0'}
-                        className="text-center text-[12px]"
-                        style={{ ...pinStyle, textTransform: 'none' }}
-                      />
-                      {field === 'qty' ? (
-                        <TextInput value={row.unit} onChangeText={(v) => updateRow(index, { unit: v })} placeholder="pcs" className="text-center text-[10px] text-gray-500" style={{ ...pinStyle, textTransform: 'none' }} />
-                      ) : null}
-                    </View>
-                  );
-                })}
-              </View>
-            );
-          })}
-          <Pressable onPress={addRow} className="flex-row items-center justify-center py-1.5" style={{ borderBottomWidth: 1, borderColor: cz.accent, backgroundColor: '#EFF6FF' }}>
-            <Ionicons name="add" size={14} color="#2563EB" />
-            <Text className="ml-1 text-[12px] font-semibold text-blue-600">Add item</Text>
           </Pressable>
-          <View className="flex-row">
-            <View style={{ flex: 1, padding: 6, borderRightWidth: 1, borderColor: cz.accent }}>
-              <Text className="text-[10px]" style={{ textTransform: 'none' }}>{cz.wordsLabel}</Text>
-              <Text className="text-[12px] font-bold" style={{ textTransform: 'none' }}>{amountInWords(cz.showTax ? grandTotal : total)}</Text>
-            </View>
-            <View style={{ width: 250 }}>
-              {([
-                [cz.totalLabel, fmt(total), false],
-                ...(cz.showTax
-                  ? ([
-                      [cz.discountLabel, '', true],
-                      [cz.taxableLabel, fmt(taxable), false],
-                      [cz.vatLabel.trim() || `VAT ${cz.vatRate}%`, fmt(vatAmt), false],
-                      [cz.grandLabel, fmt(grandTotal), false],
-                    ] as [string, string, boolean][])
-                  : []),
-              ] as [string, string, boolean][]).map(([label, value, input], i) => (
-                <View key={label + i} className="flex-row items-center" style={{ borderTopWidth: i ? 1 : 0, borderColor: cz.accent }}>
-                  <Text className="text-[11px] font-bold" style={{ flex: 1.3, padding: 4, textTransform: 'none' }}>{label}</Text>
-                  {input ? (
-                    <TextInput value={billDiscount} onChangeText={(v) => setBillDiscount(decimalInput(v))} placeholder="0" keyboardType="numeric" className="text-center text-[12px] font-bold" style={{ flex: 1, borderLeftWidth: 1, borderColor: cz.accent, padding: 4 }} />
-                  ) : (
-                    <Text className="text-center text-[12px] font-bold" style={{ flex: 1, borderLeftWidth: 1, borderColor: cz.accent, padding: 4 }}>{value}</Text>
-                  )}
-                </View>
-              ))}
-            </View>
-          </View>
         </View>
-
-        <Text className="mt-3 text-[11px] italic text-gray-400" style={{ textTransform: 'none' }}>Terms & Conditions: change them under Edit design.</Text>
-        <View className="mt-3" style={{ gap: 2 }}>
-          <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.thanks}</Text>
-          <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.behalf || 'On Behalf of ' + businessName + ','}</Text>
-          <View className="mt-2 flex-row items-end" style={{ gap: 8 }}>
-            <TextInput value={salespersonName} onChangeText={setSalespersonName} placeholder="Signed by" className="text-[12px] font-bold" style={{ width: 180, ...pinStyle }} />
-            <TextInput value={salespersonPhone} onChangeText={setSalespersonPhone} placeholder="Phone" keyboardType="phone-pad" className="text-[12px]" style={{ width: 130, ...pinStyle }} />
+        <View style={{ flex: 1 }}>
+          <Text className={lbl}>Address</Text>
+          <TextInput value={clientAddress} onChangeText={setClientAddress} placeholder="Client address" className={sm} />
+        </View>
+      </View>
+      <View className="mb-2 flex-row" style={{ gap: 8 }}>
+        <View style={{ flex: 2 }}>
+          <Text className={lbl}>Subject</Text>
+          <TextInput value={subject} onChangeText={setSubject} placeholder="e.g. 4MP CCTV System Installation" className={sm} />
+        </View>
+        <View style={{ flex: 1.2 }}>
+          <Text className={lbl}>Date</Text>
+          <DateField value={date} onChange={setDate} />
+        </View>
+        <View style={{ flex: 1.3 }}>
+          <Text className={lbl}>Quote no.</Text>
+          <TextInput value={quoteNo} onChangeText={(v) => { setQuoteNo(v); setQuoteNoTouched(true); }} className={sm} />
+        </View>
+      </View>
+      <View className="mb-2 flex-row" style={{ gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Text className={lbl}>Salesperson</Text>
+          <TextInput value={salespersonName} onChangeText={setSalespersonName} className={sm} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text className={lbl}>Phone</Text>
+          <TextInput value={salespersonPhone} onChangeText={setSalespersonPhone} keyboardType="phone-pad" className={sm} />
+        </View>
+      </View>
+      <View className="mb-1 flex-row items-center justify-between">
+        <Text className={lbl}>Items</Text>
+      </View>
+      <View className="mb-1 flex-row" style={{ gap: 4 }}>
+        {[['', 30], ['Subject', 2], ['Description (model / spec)', 1.8], ['Unit', 0.7], ['MRP', 0.8], ['Disc.', 0.7], ['Rate', 0.8], ['Qty', 0.5], ['Amount', 0.9], ['', 18]].map(([h, w], i) => (
+          <Text key={i} className="text-[10px] font-semibold text-gray-400" style={typeof w === 'number' && w > 5 ? { width: w } : { flex: w as number }}>{h}</Text>
+        ))}
+      </View>
+      {items.map((row, index) => (
+        <View key={index} className="mb-1 flex-row items-center" style={{ gap: 4 }}>
+          <Pressable onPress={() => setPickerRowIndex(index)} className="h-[30px] w-[30px] items-center justify-center overflow-hidden rounded bg-gray-100">
+            {row.photoUrl ? <Image source={{ uri: row.photoUrl }} className="h-full w-full" resizeMode="cover" /> : <Ionicons name="images-outline" size={14} color="#9CA3AF" />}
+          </Pressable>
+          <TextInput value={row.subject} onChangeText={(v) => updateRow(index, { subject: v })} onFocus={() => { if (!row.subject.trim()) setPickerRowIndex(index); }} placeholder="Pick from inventory" className={sm} style={{ flex: 2, minWidth: 0 }} />
+          <TextInput value={row.description} onChangeText={(v) => updateRow(index, { description: v })} placeholder="Model / spec" className={sm} style={{ flex: 1.8, minWidth: 0, textTransform: 'none' }} />
+          <TextInput value={row.unit} onChangeText={(v) => updateRow(index, { unit: v })} placeholder="pcs" className={sm} style={{ flex: 0.7, minWidth: 0, textTransform: 'none' }} />
+          <TextInput value={row.mrp} onChangeText={(v) => updateRow(index, { mrp: decimalInput(v) })} placeholder="MRP" keyboardType="numeric" className={sm} style={{ flex: 0.8, minWidth: 0 }} />
+          <TextInput value={row.discount} onChangeText={(v) => updateRow(index, { discount: decimalInput(v) })} placeholder="0" keyboardType="numeric" className={sm} style={{ flex: 0.7, minWidth: 0 }} />
+          <TextInput value={row.rate} onChangeText={(v) => updateRow(index, { rate: decimalInput(v) })} placeholder="Rate" keyboardType="numeric" className={sm} style={{ flex: 0.8, minWidth: 0 }} />
+          <TextInput value={row.qty} onChangeText={(v) => updateRow(index, { qty: digitsInput(v) })} placeholder="1" keyboardType="numeric" className={sm} style={{ flex: 0.5, minWidth: 0 }} />
+          <Text className="text-right text-[12px] font-bold text-gray-900" style={{ flex: 0.9 }} numberOfLines={1}>{rowAmount(row).toLocaleString()}</Text>
+          <Pressable onPress={() => removeRow(index)} hitSlop={6} style={{ width: 18 }}><Ionicons name="trash-outline" size={14} color="#DC2626" /></Pressable>
+        </View>
+      ))}
+      <View className="mb-2 mt-1 flex-row items-center justify-between">
+        <Pressable onPress={addRow} className="flex-row items-center rounded-md border border-blue-600 bg-blue-50 px-3 py-1.5">
+          <Ionicons name="add" size={14} color="#2563EB" />
+          <Text className="ml-1 text-[12px] font-semibold text-blue-600">Add item</Text>
+        </Pressable>
+        <View className="flex-row items-center" style={{ gap: 10 }}>
+          <View className="flex-row items-center" style={{ gap: 4 }}>
+            <Text className="text-[11px] font-semibold text-gray-500">Discount</Text>
+            <TextInput value={billDiscount} onChangeText={(v) => setBillDiscount(decimalInput(v))} placeholder="0" keyboardType="numeric" className={sm} style={{ width: 80 }} />
           </View>
-          <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.signTitle}</Text>
+          <Text className="text-[15px] font-extrabold text-gray-900">{cz.showTax ? 'G. Total' : 'Total'} NPR {grandTotal.toLocaleString()}</Text>
         </View>
       </View>
     </View>
