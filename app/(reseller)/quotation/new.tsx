@@ -30,6 +30,19 @@ Operating not with manufacturer specification or abuse or misuse.
 Customer making himself any repair or modification.
 50% in advance and remaining amount shall be paid within 15 days after the bill is received by the client after the completion of work.`;
 
+// The terms printed on Mansa's own quotation (the NPPIL PABX quote): a line that starts with "- " is a sub-point of the line above.
+const MANSA_TERMS = `Above price are inclusive of VAT amount.
+Order shall be confirmed only after the client company Purchase Order is received.
+We will provide one-year parts replacement warranty from the date of purchase.
+Warranty will be worthless, if one of the following is occurred:
+- Damage resulting from relocation, power fluctuation, natural disasters.
+- Operating not with manufacturer specification or abuse or misuse.
+- Customer making himself any repair or modification.
+50 % in advance and remaining amount Must be paid within 15 days after the bill is received by the client after completion of the work.
+Payment should be made within 15days after the bill is received by customer.`;
+
+type QuoteTemplate = 'mansa' | 'standard';
+
 // A business's initials from its own name, e.g. "MANSA TECHNOLOGY PVT.
 // LTD." -> "MTPL" - used as the last segment of a quote number, matching
 // the real letterhead's "562/083/84/MTPL" convention for any business name,
@@ -126,7 +139,8 @@ export default function NewQuotation() {
   const [clientAddress, setClientAddress] = useState('');
   const [salespersonName, setSalespersonName] = useState(profile?.full_name ?? '');
   const [salespersonPhone, setSalespersonPhone] = useState(profile?.phone ?? '');
-  const [terms, setTerms] = useState(DEFAULT_TERMS);
+  const [template, setTemplate] = useState<QuoteTemplate>('mansa');
+  const [terms, setTerms] = useState(MANSA_TERMS);
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
   const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -160,7 +174,7 @@ export default function NewQuotation() {
     setClientAddress('');
     setSalespersonName(profile?.full_name ?? '');
     setSalespersonPhone(profile?.phone ?? '');
-    setTerms(DEFAULT_TERMS);
+    setTerms(template === 'mansa' ? MANSA_TERMS : DEFAULT_TERMS);
     setItems([emptyRow()]);
   }
 
@@ -269,7 +283,109 @@ export default function NewQuotation() {
     setPickerRowIndex(null);
   }
 
+  // Mansa's own quotation, laid out like the NPPIL PABX quote: logo top left with the REG / VAT numbers on the right, the company
+  // name large and underlined, the quote no. and date on one line, a bordered table with the client and address as its first row
+  // and the "(NRs.)" units under the headings, numbered terms with sub-points, and the managing director's name at the foot.
+  function buildMansaHtml(logoDataUri: string | null): string {
+    const bs = adStringToBsOrToday(date);
+    const bsDate = `${bs.year}-${String(bs.month + 1).padStart(2, '0')}-${String(bs.date).padStart(2, '0')}`;
+    const cell = 'border:1px solid #000;padding:5px 6px;';
+    const money = (v: string) => (parseAmount(v) != null ? parseAmount(v)!.toLocaleString() : '');
+    const filled = items.filter(isFilledRow);
+    const itemRows = filled
+      .map((row, n) => {
+        const description = [row.subject, row.description].filter((t) => t && t.trim());
+        return `<tr>
+          <td style="${cell}text-align:center;vertical-align:top;font-family:'Times New Roman',serif;font-weight:bold;">${n + 1}.</td>
+          <td style="${cell}text-align:center;">${row.photoUrl ? `<img src="${row.photoUrl}" style="max-width:110px;max-height:90px;object-fit:contain;" />` : ''}</td>
+          <td style="${cell}text-align:center;font-weight:bold;">${description.map((t, i) => (i === 0 ? escapeHtml(t) : escapeHtml(t).replace(/\n/g, '<br/>'))).join('<br/>')}</td>
+          <td style="${cell}text-align:center;font-weight:bold;">${money(row.mrp)}</td>
+          <td style="${cell}text-align:center;font-weight:bold;">${money(row.discount)}</td>
+          <td style="${cell}text-align:center;font-weight:bold;">${money(row.rate)}</td>
+          <td style="${cell}text-align:center;font-weight:bold;">${escapeHtml(row.qty)}</td>
+          <td style="${cell}text-align:center;font-weight:bold;">${rowAmount(row).toLocaleString()}</td>
+        </tr>`;
+      })
+      .join('');
+
+    let n = 0;
+    const termsHtml = terms
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => {
+        if (l.startsWith('-')) return `<div style="margin-left:34px;">- &nbsp;${escapeHtml(l.replace(/^-\s*/, ''))}</div>`;
+        n += 1;
+        return `<div><span style="display:inline-block;width:28px;text-align:right;margin-right:6px;">${n}.</span>${escapeHtml(l)}</div>`;
+      })
+      .join('');
+
+    return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
+      @page { size: A4; margin: 14mm 14mm; }
+      body { font-family: Calibri, Carlito, Arial, sans-serif; color: #000; margin: 0; padding: 0; }
+      table { width: 100%; border-collapse: collapse; }
+      td, th { font-size: 13px; }
+      th { border: 1px solid #000; padding: 5px 6px; text-align: left; font-weight: bold; }
+    </style></head><body>
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;">
+        <div>${logoDataUri ? `<img src="${logoDataUri}" style="height:92px;" />` : ''}</div>
+        <div style="text-align:right;font-size:15px;font-weight:bold;line-height:1.5;padding-top:34px;">
+          ${profile?.business_reg_no ? `REG. NO: ${escapeHtml(profile.business_reg_no)}<br/>` : ''}
+          ${profile?.business_vat_no ? `VAT NO: &nbsp;${escapeHtml(profile.business_vat_no)}` : ''}
+        </div>
+      </div>
+
+      <div style="text-align:center;margin-top:20px;">
+        <div style="font-size:42px;font-weight:bold;text-decoration:underline;line-height:1.1;">${escapeHtml(businessName.toUpperCase())}</div>
+        ${profile?.business_address ? `<div style="font-size:17px;font-weight:bold;text-decoration:underline;margin-top:6px;">${escapeHtml(profile.business_address.toUpperCase())}</div>` : ''}
+        ${profile?.business_phone ? `<div style="font-size:13px;font-weight:bold;margin-top:8px;">Contact No.: ${escapeHtml(profile.business_phone)}</div>` : ''}
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:bold;margin-top:16px;">
+        <div>Quote no. ${escapeHtml(quoteNo)}</div>
+        <div>Date: ${bsDate}</div>
+      </div>
+      <div style="text-align:center;font-size:22px;font-weight:bold;text-decoration:underline;margin:4px 0 8px;">Quotation${subject ? ` for ${escapeHtml(subject)}` : ''}</div>
+
+      <table>
+        <tr>
+          <td colspan="5" style="${cell}font-weight:bold;">CLIENT: &nbsp;${escapeHtml(clientName)}</td>
+          <td colspan="3" style="${cell}font-weight:bold;">Address: ${escapeHtml(clientAddress)}</td>
+        </tr>
+        <tr>
+          <th style="width:9%;">Item</th><th style="width:16%;">Subject</th><th>Description</th>
+          <th style="width:8%;">MRP</th><th style="width:10%;">Discount</th><th style="width:9%;">Rate</th><th style="width:7%;">Qty</th><th style="width:11%;">Amount</th>
+        </tr>
+        <tr>
+          <td style="${cell}"></td><td style="${cell}"></td><td style="${cell}"></td>
+          <td style="${cell}font-weight:bold;">(NRs.)</td><td style="${cell}font-weight:bold;">(NRs.)</td><td style="${cell}font-weight:bold;">(NRs.)</td>
+          <td style="${cell}"></td><td style="${cell}font-weight:bold;">(NRs.)</td>
+        </tr>
+        ${itemRows}
+        <tr>
+          <td colspan="6" style="${cell}"></td>
+          <td style="${cell}font-weight:bold;white-space:nowrap;">TOTAL (NRs.)</td>
+          <td style="${cell}font-weight:bold;text-align:center;">${total.toLocaleString()}</td>
+        </tr>
+      </table>
+
+      <div style="margin-top:18px;font-size:13px;font-weight:bold;line-height:1.45;">
+        <div style="font-size:15px;font-style:italic;text-decoration:underline;margin-bottom:2px;">Terms &amp; Conditions:</div>
+        ${termsHtml}
+      </div>
+
+      <div style="margin-top:34px;font-size:13px;font-weight:bold;line-height:1.45;">
+        With Thanks &amp; Regards,<br/>
+        On Behalf of ${escapeHtml(businessName.replace(/\s+(pvt\.?|private)\s*\.?\s*(ltd\.?|limited)\.?$/i, '').replace(/\b(\w)(\w*)/g, (_m, a: string, b: string) => a.toUpperCase() + b.toLowerCase()))},<br/>
+        <br/><br/>
+        ${escapeHtml(salespersonName)}<br/>
+        Managing Director
+      </div>
+    </body></html>`;
+  }
+
   function buildQuotationHtml(logoDataUri: string | null): string {
+    if (template === 'mansa') return buildMansaHtml(logoDataUri);
     const itemRows = items
       .filter(isFilledRow)
       .map((row) => {
@@ -684,6 +800,28 @@ export default function NewQuotation() {
 
   const termsSection = (
     <FormSection icon="reader-outline" title="Terms & Conditions">
+      <Text className="mb-1 text-xs font-medium text-gray-600">Quotation template</Text>
+      <View className="mb-3 flex-row" style={{ gap: 8 }}>
+        {(['mansa', 'standard'] as QuoteTemplate[]).map((t) => (
+          <Pressable
+            key={t}
+            onPress={() => {
+              if (t === template) return;
+              // The terms follow the template unless they were written by hand.
+              if (terms === MANSA_TERMS || terms === DEFAULT_TERMS) setTerms(t === 'mansa' ? MANSA_TERMS : DEFAULT_TERMS);
+              setTemplate(t);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: template === t }}
+            className="rounded-lg border px-3.5 py-2"
+            style={{ borderColor: template === t ? '#2563EB' : '#D1D5DB', backgroundColor: template === t ? '#EFF6FF' : '#FFFFFF' }}
+          >
+            <Text className="text-[13px] font-semibold" style={{ color: template === t ? '#1D4ED8' : '#374151' }}>
+              {t === 'mansa' ? 'Mansa' : 'Standard'}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
       <TextInput
         value={terms}
         onChangeText={setTerms}
