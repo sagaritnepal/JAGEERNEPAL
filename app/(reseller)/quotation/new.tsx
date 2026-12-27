@@ -43,6 +43,47 @@ Payment should be made within 15days after the bill is received by customer.`;
 
 type QuoteTemplate = 'mansa' | 'standard';
 
+// Every printed word of the Mansa quotation can be changed for one quote. A blank text falls back to what the company profile or
+// the form already says (company name, address, phone, REG / VAT, the signature name and the "On Behalf of" line).
+const MANSA_DEFAULTS = {
+  showLogo: true, showMrp: true, showDiscount: true,
+  companyName: '', address: '', contact: '', reg: '', vat: '',
+  quoteLabel: 'Quote no.', dateLabel: 'Date:', heading: '',
+  clientLabel: 'CLIENT:', addressLabel: 'Address:',
+  colItem: 'Item', colSubject: 'Subject', colDescription: 'Description', colMrp: 'MRP', colDiscount: 'Discount', colRate: 'Rate', colQty: 'Qty', colAmount: 'Amount',
+  unit: '(NRs.)', totalLabel: 'TOTAL (NRs.)', termsHeading: 'Terms & Conditions:',
+  thanks: 'With Thanks & Regards,', behalf: '', signName: '', signTitle: 'Managing Director',
+};
+type MansaCustom = typeof MANSA_DEFAULTS;
+// [key, label, hint] for the text boxes of the Customize section
+const MANSA_TEXT_FIELDS: [keyof MansaCustom, string, string][] = [
+  ['companyName', 'Company name', 'from the business profile'],
+  ['address', 'Address line', 'from the business profile'],
+  ['contact', 'Contact line', 'from the business profile'],
+  ['reg', 'REG. NO', 'from the business profile'],
+  ['vat', 'VAT NO', 'from the business profile'],
+  ['quoteLabel', 'Quote no. label', ''],
+  ['dateLabel', 'Date label', ''],
+  ['heading', 'Heading', 'Quotation for <subject>'],
+  ['clientLabel', 'Client label', ''],
+  ['addressLabel', 'Client address label', ''],
+  ['colItem', 'Column: Item', ''],
+  ['colSubject', 'Column: Subject', ''],
+  ['colDescription', 'Column: Description', ''],
+  ['colMrp', 'Column: MRP', ''],
+  ['colDiscount', 'Column: Discount', ''],
+  ['colRate', 'Column: Rate', ''],
+  ['colQty', 'Column: Qty', ''],
+  ['colAmount', 'Column: Amount', ''],
+  ['unit', 'Unit under the headings', ''],
+  ['totalLabel', 'Total label', ''],
+  ['termsHeading', 'Terms heading', ''],
+  ['thanks', 'Closing line', ''],
+  ['behalf', 'On Behalf of line', 'On Behalf of <company>,'],
+  ['signName', 'Signed by', 'the Salesperson'],
+  ['signTitle', 'Signer title', ''],
+];
+
 // A business's initials from its own name, e.g. "MANSA TECHNOLOGY PVT.
 // LTD." -> "MTPL" - used as the last segment of a quote number, matching
 // the real letterhead's "562/083/84/MTPL" convention for any business name,
@@ -140,6 +181,9 @@ export default function NewQuotation() {
   const [salespersonName, setSalespersonName] = useState(profile?.full_name ?? '');
   const [salespersonPhone, setSalespersonPhone] = useState(profile?.phone ?? '');
   const [template, setTemplate] = useState<QuoteTemplate>('mansa');
+  const [cz, setCz] = useState<MansaCustom>(MANSA_DEFAULTS);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const setC = <K extends keyof MansaCustom>(key: K, value: MansaCustom[K]) => setCz((prev) => ({ ...prev, [key]: value }));
   const [terms, setTerms] = useState(MANSA_TERMS);
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
   const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
@@ -286,39 +330,62 @@ export default function NewQuotation() {
   // Mansa's own quotation, laid out like the NPPIL PABX quote: logo top left with the REG / VAT numbers on the right, the company
   // name large and underlined, the quote no. and date on one line, a bordered table with the client and address as its first row
   // and the "(NRs.)" units under the headings, numbered terms with sub-points, and the managing director's name at the foot.
+  // Every printed word comes from `cz` (the Customize section) and falls back to the profile / form.
   function buildMansaHtml(logoDataUri: string | null): string {
     const bs = adStringToBsOrToday(date);
     const bsDate = `${bs.year}-${String(bs.month + 1).padStart(2, '0')}-${String(bs.date).padStart(2, '0')}`;
     const cell = 'border:1px solid #000;padding:5px 6px;';
     const money = (v: string) => (parseAmount(v) != null ? String(parseAmount(v)) : '');
+    const companyName = (cz.companyName || businessName).trim();
+    const address = (cz.address || profile?.business_address || '').trim();
+    const contact = (cz.contact || (profile?.business_phone ? `Contact No.: ${profile.business_phone}` : '')).trim();
+    const reg = (cz.reg || profile?.business_reg_no || '').trim();
+    const vat = (cz.vat || profile?.business_vat_no || '').trim();
+    const behalf = cz.behalf || `On Behalf of ${companyName.replace(/\s+(pvt\.?|private)\s*\.?\s*(ltd\.?|limited)\.?$/i, '').replace(/\b(\w)(\w*)/g, (_m, a: string, b: string) => a.toUpperCase() + b.toLowerCase())},`;
+
+    // the columns, less the ones switched off; widths are shared out again so they still add up to 100
+    const cols = [
+      { key: 'item', w: 8, label: cz.colItem },
+      { key: 'subject', w: 19, label: cz.colSubject },
+      { key: 'desc', w: 31, label: cz.colDescription },
+      ...(cz.showMrp ? [{ key: 'mrp', w: 9, label: cz.colMrp }] : []),
+      ...(cz.showDiscount ? [{ key: 'disc', w: 10, label: cz.colDiscount }] : []),
+      { key: 'rate', w: 9, label: cz.colRate },
+      { key: 'qty', w: 6, label: cz.colQty },
+      { key: 'amount', w: 8, label: cz.colAmount },
+    ];
+    const sum = cols.reduce((t, c) => t + c.w, 0);
+    const n = cols.length;
+    const has = (k: string) => cols.some((c) => c.key === k);
+
     const filled = items.filter(isFilledRow);
     const itemRows = filled
-      .map((row, n) => {
+      .map((row, i) => {
         const description = [row.subject, row.description].filter((t) => t && t.trim());
+        const td = (k: string, html: string) =>
+          !has(k) ? '' : `<td style="${cell}text-align:center;font-weight:bold;${k === 'item' ? "vertical-align:top;font-family:'Times New Roman',serif;" : ''}">${html}</td>`;
         return `<tr>
-          <td style="${cell}text-align:center;vertical-align:top;font-family:'Times New Roman',serif;font-weight:bold;">${n + 1}.</td>
+          ${td('item', `${i + 1}.`)}
           <td style="${cell}text-align:center;">${row.photoUrl ? `<img src="${row.photoUrl}" style="max-width:110px;max-height:90px;object-fit:contain;" />` : ''}</td>
-          <td style="${cell}text-align:center;font-weight:bold;">${description.map((t, i) => (i === 0 ? escapeHtml(t) : escapeHtml(t).replace(/\n/g, '<br/>'))).join('<br/>')}</td>
-          <td style="${cell}text-align:center;font-weight:bold;">${money(row.mrp)}</td>
-          <td style="${cell}text-align:center;font-weight:bold;">${money(row.discount)}</td>
-          <td style="${cell}text-align:center;font-weight:bold;">${money(row.rate)}</td>
-          <td style="${cell}text-align:center;font-weight:bold;">${escapeHtml(row.qty)}</td>
-          <td style="${cell}text-align:center;font-weight:bold;">${rowAmount(row)}</td>
+          ${td('desc', description.map((t) => escapeHtml(t).replace(/\n/g, '<br/>')).join('<br/>'))}
+          ${td('mrp', money(row.mrp))}${td('disc', money(row.discount))}${td('rate', money(row.rate))}${td('qty', escapeHtml(row.qty))}${td('amount', String(rowAmount(row)))}
         </tr>`;
       })
       .join('');
 
-    let n = 0;
+    let num = 0;
     const termsHtml = terms
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean)
       .map((l) => {
         if (l.startsWith('-')) return `<div style="margin-left:60px;">- &nbsp;${escapeHtml(l.replace(/^-\s*/, ''))}</div>`;
-        n += 1;
-        return `<div style="display:flex;"><span style="flex:none;width:34px;text-align:right;padding-right:8px;">${n}.</span><span>${escapeHtml(l)}</span></div>`;
+        num += 1;
+        return `<div style="display:flex;"><span style="flex:none;width:34px;text-align:right;padding-right:8px;">${num}.</span><span>${escapeHtml(l)}</span></div>`;
       })
       .join('');
+
+    const heading = cz.heading.trim() || `Quotation${subject ? ` for ${subject}` : ''}`;
 
     return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
       @page { size: A4; margin: 14mm 14mm; }
@@ -328,59 +395,52 @@ export default function NewQuotation() {
       th { border: 1px solid #000; padding: 5px 6px; text-align: left; font-weight: bold; }
     </style></head><body>
       <div style="display:flex;align-items:flex-start;justify-content:space-between;">
-        <div>${logoDataUri ? `<img src="${logoDataUri}" style="height:92px;" />` : ''}</div>
+        <div>${cz.showLogo && logoDataUri ? `<img src="${logoDataUri}" style="height:92px;" />` : ''}</div>
         <div style="text-align:right;font-size:15px;font-weight:bold;line-height:1.5;padding-top:34px;">
-          ${profile?.business_reg_no ? `REG. NO: ${escapeHtml(profile.business_reg_no)}<br/>` : ''}
-          ${profile?.business_vat_no ? `VAT NO: &nbsp;${escapeHtml(profile.business_vat_no)}` : ''}
+          ${reg ? `REG. NO: ${escapeHtml(reg)}<br/>` : ''}
+          ${vat ? `VAT NO: &nbsp;${escapeHtml(vat)}` : ''}
         </div>
       </div>
 
       <div style="text-align:center;margin-top:10px;">
-        <div style="font-size:42px;font-weight:bold;text-decoration:underline;line-height:1.1;">${escapeHtml(businessName.toUpperCase())}</div>
-        ${profile?.business_address ? `<div style="font-size:17px;font-weight:bold;text-decoration:underline;margin-top:6px;">${escapeHtml(profile.business_address.toUpperCase())}</div>` : ''}
-        ${profile?.business_phone ? `<div style="font-size:13px;font-weight:bold;margin-top:8px;">Contact No.: ${escapeHtml(profile.business_phone)}</div>` : ''}
+        <div style="font-size:42px;font-weight:bold;text-decoration:underline;line-height:1.1;">${escapeHtml(companyName.toUpperCase())}</div>
+        ${address ? `<div style="font-size:17px;font-weight:bold;text-decoration:underline;margin-top:6px;">${escapeHtml(address.toUpperCase())}</div>` : ''}
+        ${contact ? `<div style="font-size:13px;font-weight:bold;margin-top:8px;">${escapeHtml(contact)}</div>` : ''}
       </div>
 
       <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:bold;margin-top:16px;">
-        <div>Quote no. ${escapeHtml(quoteNo)}</div>
-        <div>Date: ${bsDate}</div>
+        <div>${escapeHtml(cz.quoteLabel)} ${escapeHtml(quoteNo)}</div>
+        <div>${escapeHtml(cz.dateLabel)} ${bsDate}</div>
       </div>
-      <div style="text-align:center;font-size:22px;font-weight:bold;text-decoration:underline;margin:4px 0 8px;">Quotation${subject ? ` for ${escapeHtml(subject)}` : ''}</div>
+      <div style="text-align:center;font-size:22px;font-weight:bold;text-decoration:underline;margin:4px 0 8px;">${escapeHtml(heading)}</div>
 
       <table>
-        <colgroup><col style="width:8%"/><col style="width:19%"/><col style="width:31%"/><col style="width:9%"/><col style="width:10%"/><col style="width:9%"/><col style="width:6%"/><col style="width:8%"/></colgroup>
+        <colgroup>${cols.map((c) => `<col style="width:${((c.w / sum) * 100).toFixed(1)}%"/>`).join('')}</colgroup>
         <tr>
-          <td colspan="5" style="${cell}font-weight:bold;">CLIENT: &nbsp;${escapeHtml(clientName)}</td>
-          <td colspan="3" style="${cell}font-weight:bold;">Address: ${escapeHtml(clientAddress)}</td>
+          <td colspan="${n - 3}" style="${cell}font-weight:bold;">${escapeHtml(cz.clientLabel)} &nbsp;${escapeHtml(clientName)}</td>
+          <td colspan="3" style="${cell}font-weight:bold;">${escapeHtml(cz.addressLabel)} ${escapeHtml(clientAddress)}</td>
         </tr>
-        <tr>
-          <th style="width:8%;">Item</th><th style="width:19%;">Subject</th><th style="width:30%;">Description</th>
-          <th style="width:9%;">MRP</th><th style="width:11%;">Discount</th><th style="width:9%;">Rate</th><th style="width:6%;">Qty</th><th style="width:8%;">Amount</th>
-        </tr>
-        <tr>
-          <td style="${cell}"></td><td style="${cell}"></td><td style="${cell}"></td>
-          <td style="${cell}font-weight:bold;">(NRs.)</td><td style="${cell}font-weight:bold;">(NRs.)</td><td style="${cell}font-weight:bold;">(NRs.)</td>
-          <td style="${cell}"></td><td style="${cell}font-weight:bold;">(NRs.)</td>
-        </tr>
+        <tr>${cols.map((c) => `<th>${escapeHtml(c.label)}</th>`).join('')}</tr>
+        <tr>${cols.map((c) => `<td style="${cell}font-weight:bold;">${['mrp', 'disc', 'rate', 'amount'].includes(c.key) ? escapeHtml(cz.unit) : ''}</td>`).join('')}</tr>
         ${itemRows}
         <tr>
-          <td colspan="5" style="${cell}"></td>
-          <td colspan="2" style="${cell}font-weight:bold;white-space:nowrap;">TOTAL (NRs.)</td>
+          <td colspan="${n - 3}" style="${cell}"></td>
+          <td colspan="2" style="${cell}font-weight:bold;white-space:nowrap;">${escapeHtml(cz.totalLabel)}</td>
           <td style="${cell}font-weight:bold;text-align:center;">${total}</td>
         </tr>
       </table>
 
       <div style="margin-top:18px;font-size:13px;font-weight:bold;line-height:1.45;">
-        <div style="font-size:15px;font-style:italic;text-decoration:underline;margin-bottom:2px;">Terms &amp; Conditions:</div>
+        <div style="font-size:15px;font-style:italic;text-decoration:underline;margin-bottom:2px;">${escapeHtml(cz.termsHeading)}</div>
         ${termsHtml}
       </div>
 
       <div style="margin-top:22px;font-size:13px;font-weight:bold;line-height:1.4;">
-        With Thanks &amp; Regards,<br/>
-        On Behalf of ${escapeHtml(businessName.replace(/\s+(pvt\.?|private)\s*\.?\s*(ltd\.?|limited)\.?$/i, '').replace(/\b(\w)(\w*)/g, (_m, a: string, b: string) => a.toUpperCase() + b.toLowerCase()))},<br/>
+        ${escapeHtml(cz.thanks)}<br/>
+        ${escapeHtml(behalf)}<br/>
         <br/>
-        ${escapeHtml(salespersonName)}<br/>
-        Managing Director
+        ${escapeHtml(cz.signName || salespersonName)}<br/>
+        ${escapeHtml(cz.signTitle)}
       </div>
     </body></html>`;
   }
@@ -834,6 +894,54 @@ export default function NewQuotation() {
     </FormSection>
   );
 
+  const customizeSection =
+    template === 'mansa' ? (
+      <FormSection icon="options-outline" title="Customize the Mansa template">
+        <Pressable onPress={() => setCustomizeOpen((o) => !o)} className="mb-2 flex-row items-center" style={{ gap: 6 }}>
+          <Ionicons name={customizeOpen ? 'chevron-down' : 'chevron-forward'} size={16} color="#2563EB" />
+          <Text className="text-sm font-semibold text-blue-600">{customizeOpen ? 'Hide' : 'Change every word, column and the header and signature'}</Text>
+        </Pressable>
+        {customizeOpen && (
+          <>
+            <View className="mb-3 flex-row flex-wrap" style={{ gap: 8 }}>
+              {([['showLogo', 'Logo'], ['showMrp', 'MRP column'], ['showDiscount', 'Discount column']] as [keyof MansaCustom, string][]).map(([k, label]) => {
+                const on = !!cz[k];
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => setC(k, !on as never)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    className="flex-row items-center rounded-lg border px-3 py-2"
+                    style={{ gap: 6, borderColor: on ? '#2563EB' : '#D1D5DB', backgroundColor: on ? '#EFF6FF' : '#FFFFFF' }}
+                  >
+                    <Ionicons name={on ? 'checkbox' : 'square-outline'} size={16} color={on ? '#2563EB' : '#9CA3AF'} />
+                    <Text className="text-[13px] font-semibold" style={{ color: on ? '#1D4ED8' : '#374151' }}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {MANSA_TEXT_FIELDS.map(([k, label, hint]) => (
+              <View key={k} className="mb-2">
+                <Text className="mb-1 text-xs font-medium text-gray-600">{label}</Text>
+                <TextInput
+                  value={String(cz[k])}
+                  onChangeText={(v) => setC(k, v as never)}
+                  placeholder={hint || undefined}
+                  placeholderTextColor="#9CA3AF"
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+                  style={{ textTransform: 'none' }}
+                />
+              </View>
+            ))}
+            <Pressable onPress={() => setCz(MANSA_DEFAULTS)} className="mt-1 self-start rounded-lg border border-gray-300 px-3 py-2">
+              <Text className="text-[13px] font-semibold text-gray-700">Reset to the Mansa wording</Text>
+            </Pressable>
+          </>
+        )}
+      </FormSection>
+    ) : null;
+
   const generateButton = (
     <Pressable
       onPress={handleGenerate}
@@ -859,6 +967,7 @@ export default function NewQuotation() {
               {clientSection}
               {quoteSection}
               {termsSection}
+{customizeSection}
             </View>
           </View>
           <View className="rounded-2xl border border-gray-200 bg-white p-4" style={{ flex: 3, minWidth: 0 }}>
@@ -874,6 +983,7 @@ export default function NewQuotation() {
             {quoteSection}
             {itemsSection}
             {termsSection}
+{customizeSection}
             {generateButton}
           </View>
         </>
