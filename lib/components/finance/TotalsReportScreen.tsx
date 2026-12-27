@@ -272,6 +272,68 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
     (categories ?? []).forEach((c) => map.set(c.id, c.name));
     return map;
   }, [categories]);
+  // The Sales Report's Cost and Profit: what each product cost, from the purchase bills (the latest rate on or
+  // before the sale, else the nearest later one), else the product's own purchase price. A product with no
+  // purchase at all has no cost - flagged, because it was sold without ever being bought: its stock is missing.
+  const { data: ownProducts } = useSupabaseQuery('products', {
+    filters: userId ? { seller_id: userId } : {},
+    enabled: !!userId && kind === 'sale',
+  });
+  const costLookup = useMemo(() => {
+    const purchases = new Map<string, { date: string; rate: number }[]>();
+    if (kind !== 'sale') return { purchases, products: new Map<string, number>() };
+    for (const t of transactions ?? []) {
+      if (t.type !== 'purchase') continue;
+      const date = (t.bill_date ?? t.created_at).slice(0, 10);
+      for (const it of t.items ?? []) {
+        const key = nameKey(it.description ?? '');
+        const rate = Number(it.rate);
+        if (!key || !(rate > 0)) continue;
+        const list = purchases.get(key) ?? [];
+        list.push({ date, rate });
+        purchases.set(key, list);
+      }
+    }
+    for (const list of purchases.values()) list.sort((a, b) => a.date.localeCompare(b.date));
+    const products = new Map<string, number>();
+    for (const pr of ownProducts ?? []) {
+      const price = Number(pr.purchase_price);
+      if (price > 0) products.set(nameKey(pr.name), price);
+    }
+    return { purchases, products };
+  }, [kind, transactions, ownProducts]);
+  const costOfLine = (description: string, date: string): number | null => {
+    const key = nameKey(description ?? '');
+    const list = costLookup.purchases.get(key);
+    if (list?.length) {
+      const day = date.slice(0, 10);
+      let rate = list[0].rate;
+      for (const row of list) {
+        if (row.date <= day) rate = row.rate;
+        else break;
+      }
+      return rate;
+    }
+    return costLookup.products.get(key) ?? null;
+  };
+  /** A sale bill's product lines against what they cost: the cost of the lines that have one, the profit on them,
+   * and how many lines have no purchase on record. */
+  const figuresOf = (e: Entry) => {
+    let cost = 0;
+    let profit = 0;
+    let missing = 0;
+    for (const it of e.tx?.items ?? []) {
+      const rate = costOfLine(it.description, e.date);
+      if (rate == null) {
+        missing += 1;
+        continue;
+      }
+      const lineCost = Number(it.qty) * rate;
+      cost += lineCost;
+      profit += Number(it.amount) - lineCost;
+    }
+    return { cost, profit, missing };
+  };
   // Each saved customer / vendor's Ledger type (Vendor, Customer, Employee ...), by id.
   const ledgerTypeById = useMemo(() => {
     const map = new Map<string, string>();
@@ -1118,6 +1180,16 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
               <Text className="w-20 text-right text-[10px] font-bold uppercase text-gray-500" style={{ letterSpacing: 0.4 }}>
                 Rate
               </Text>
+              {kind === 'sale' && (
+                <>
+                  <Text className="w-20 text-right text-[10px] font-bold uppercase text-gray-500" style={{ letterSpacing: 0.4 }}>
+                    Cost
+                  </Text>
+                  <Text className="w-20 text-right text-[10px] font-bold uppercase text-gray-500" style={{ letterSpacing: 0.4 }}>
+                    Profit
+                  </Text>
+                </>
+              )}
               <Text className="w-24 text-right text-[10px] font-bold uppercase text-gray-500" style={{ letterSpacing: 0.4 }}>
                 Amount
               </Text>
@@ -1133,6 +1205,19 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
                 </Text>
                 <Text className="w-12 text-right text-[12.5px] text-gray-600">{it.qty}</Text>
                 <Text className="w-20 text-right text-[12.5px] text-gray-600">{money(it.rate)}</Text>
+                {kind === 'sale' && (() => {
+                  const isProduct = (e.tx?.items ?? []).includes(it as never);
+                  const rate = isProduct ? costOfLine(it.description, e.date) : null;
+                  if (!isProduct) return (<><Text className="w-20 text-right text-[12.5px] text-gray-300">—</Text><Text className="w-20 text-right text-[12.5px] text-gray-300">—</Text></>);
+                  if (rate == null) return (<Text className="text-right text-[11px] font-bold" style={{ width: 160, color: '#B45309' }} numberOfLines={1}>No purchase on record</Text>);
+                  const profit = Number(it.amount) - Number(it.qty) * rate;
+                  return (
+                    <>
+                      <Text className="w-20 text-right text-[12.5px] text-gray-600">{money(rate)}</Text>
+                      <Text className="w-20 text-right text-[12.5px] font-bold" style={{ color: profit < 0 ? '#DC2626' : '#059669' }}>{money(profit)}</Text>
+                    </>
+                  );
+                })()}
                 <Text className="w-24 text-right text-[12.5px] font-semibold text-gray-900">{money(it.amount)}</Text>
               </View>
             ))}
@@ -1211,6 +1296,45 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
       </Text>
     ),
   };
+  const costColumn: BookColumn<Entry> = {
+    key: 'cost',
+    label: 'Cost',
+    width: 110,
+    align: 'right',
+    render: (e) => {
+      const f = figuresOf(e);
+      return (
+        <Text className="text-[12.5px] text-gray-600" numberOfLines={1}>
+          {f.cost > 0 ? money(f.cost) : '—'}
+        </Text>
+      );
+    },
+  };
+  const profitColumn: BookColumn<Entry> = {
+    key: 'profit',
+    label: 'Profit',
+    width: 130,
+    align: 'right',
+    render: (e) => {
+      const f = figuresOf(e);
+      const hasLines = (e.tx?.items ?? []).length > 0;
+      if (!hasLines) return <Text className="text-[12.5px] text-gray-300">—</Text>;
+      return (
+        <View style={{ alignItems: 'flex-end' }}>
+          {f.cost > 0 && (
+            <Text className="text-[12.5px] font-bold" style={{ color: f.profit < 0 ? '#DC2626' : '#059669' }} numberOfLines={1}>
+              {money(f.profit)}
+            </Text>
+          )}
+          {f.missing > 0 && (
+            <Text className="text-[10.5px] font-bold" style={{ color: '#B45309' }} numberOfLines={1}>
+              {f.missing} no purchase
+            </Text>
+          )}
+        </View>
+      );
+    },
+  };
   const ledgerColumn: BookColumn<Entry> = { key: 'ledger', label: 'Ledger type', width: 150, render: ledgerTypePill };
   const billColumns: BookColumn<Entry>[] = layout.full
     ? [
@@ -1241,6 +1365,7 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
         ...(showItem ? [itemColumn] : []),
         ...(showModel ? [modelColumn] : []),
         ...(showsBillDetail ? [billColumn] : [ledgerColumn]),
+        ...(kind === 'sale' ? [costColumn, profitColumn] : []),
         { key: 'amount', label: 'Amount', width: 130, align: 'right', render: amountCell },
         {
           key: 'act',
@@ -1263,6 +1388,7 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
                   [e.itemNames, e.modelNames].filter(Boolean).join(' · ') || null,
                   toBsHistoryLabel(e.date.slice(0, 10)),
                   showsBillDetail ? e.remark || null : e.billNo ? `Bill ${e.billNo}` : null,
+                  kind === 'sale' && (e.tx?.items ?? []).length > 0 ? (() => { const f = figuresOf(e); return f.cost > 0 ? `Profit ${money(f.profit)}${f.missing ? ` · ${f.missing} no purchase` : ''}` : f.missing ? `${f.missing} no purchase` : null; })() : null,
                   e.ledgerType || null,
                 ]
                   .filter(Boolean)
@@ -1304,6 +1430,17 @@ export function TotalsReportScreen({ kind, basePath, partyId }: { kind: Kind; ba
         <BookStat label={totalLabel} value={`NPR ${money(stats.total)}`} color={figureColor} />
         <BookStat label="This month" value={`NPR ${money(stats.thisMonth)}`} color="#374151" />
         <BookStat label="Entries" value={String(shownEntries.length)} color="#374151" />
+        {kind === 'sale' && (() => {
+          let profit = 0;
+          let missing = 0;
+          for (const e of shownEntries) {
+            if (e.payment) continue;
+            const f = figuresOf(e);
+            profit += f.profit;
+            missing += f.missing;
+          }
+          return <BookStat label={missing ? `Profit (${missing} lines no purchase)` : 'Profit'} value={`NPR ${money(profit)}`} color={profit < 0 ? '#DC2626' : '#059669'} />;
+        })()}
         <BookStat label="Largest" value={`NPR ${money(stats.largest)}`} color="#374151" />
         {stats.paymentCount > 0 && (
           <BookStat label={kind === 'sale' ? 'Received on bills' : 'Paid on bills'} value={`NPR ${money(stats.payments)}`} color={kind === 'sale' ? MONEY.in.text : MONEY.out.text} />
