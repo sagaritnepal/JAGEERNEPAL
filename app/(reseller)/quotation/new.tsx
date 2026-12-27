@@ -207,6 +207,7 @@ export default function NewQuotation() {
   const [terms, setTerms] = useState(MANSA_TERMS);
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
   const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
+  const [designer, setDesigner] = useState(false);
   const [openPanel, setOpenPanel] = useState<'terms' | 'design' | null>(null);
   const [clientPickerOpen, setClientPickerOpen] = useState(false);
   const phoneContacts = usePhoneContacts();
@@ -1075,7 +1076,7 @@ export default function NewQuotation() {
           );
         })}
         <Pressable
-          onPress={() => { setOpenPanel('design'); setCustomizeOpen(true); setNewTemplateName(''); }}
+          onPress={() => { setTemplate('mansa'); setCz(MANSA_DEFAULTS); setActiveTemplateId(null); setNewTemplateName(''); setCustomizeOpen(true); setDesigner(true); }}
           accessibilityRole="button"
           className="flex-row items-center rounded-lg border border-dashed border-blue-400 px-3.5 py-2"
         >
@@ -1102,7 +1103,7 @@ export default function NewQuotation() {
 
   const customizeSection =
     template === 'mansa' ? (
-      <FormSection icon="options-outline" title="Customize the Mansa template">
+      <FormSection icon="options-outline" title="Customize the template">
         <Pressable onPress={() => setCustomizeOpen((o) => !o)} className="mb-2 flex-row items-center" style={{ gap: 6 }}>
           <Ionicons name={customizeOpen ? 'chevron-down' : 'chevron-forward'} size={16} color="#2563EB" />
           <Text className="text-sm font-semibold text-blue-600">{customizeOpen ? 'Hide' : 'Change every word, column and the header and signature'}</Text>
@@ -1226,6 +1227,32 @@ export default function NewQuotation() {
     </View>
   );
 
+  // The template designer: replaces the entry form while the design is edited, with the A4 preview staying beside it.
+  const activeSaved = (savedTemplates ?? []).find((t) => t.id === activeTemplateId);
+  const designerView = (
+    <View>
+      <View className="mb-2 flex-row items-center justify-between">
+        <Pressable onPress={() => setDesigner(false)} className="flex-row items-center rounded-md border border-gray-300 bg-white px-2.5 py-1.5">
+          <Ionicons name="arrow-back" size={14} color="#374151" />
+          <Text className="ml-1 text-[12px] font-semibold text-gray-700">Back to the quotation</Text>
+        </Pressable>
+        <Text className="text-[13px] font-bold text-gray-900" style={{ textTransform: 'none' }}>
+          {activeSaved ? `Editing: ${activeSaved.name}` : 'New template'}
+        </Text>
+      </View>
+      <Text className="mb-1 text-[10px] font-semibold uppercase text-gray-500">Start from the layout</Text>
+      <View className="mb-3 flex-row" style={{ gap: 8 }}>
+        {(['mansa', 'standard'] as QuoteTemplate[]).map((t) => (
+          <Pressable key={t} onPress={() => setTemplate(t)} className="rounded-lg border px-3.5 py-2" style={{ borderColor: template === t ? '#2563EB' : '#D1D5DB', backgroundColor: template === t ? '#EFF6FF' : '#FFFFFF' }}>
+            <Text className="text-[13px] font-semibold" style={{ color: template === t ? '#1D4ED8' : '#374151' }}>{t === 'mansa' ? 'Mansa layout' : 'Standard layout'}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {template === 'mansa' ? customizeSection : <Text className="mb-3 text-xs text-gray-500">The Standard layout has no words or colours to change. Switch to the Mansa layout to design it, or only save it with its terms.</Text>}
+      {saveTemplateSection}
+    </View>
+  );
+
   // Wide web: the whole entry form on one screen - small boxes, items as table rows, Terms and Design folded away until opened.
   const sm = 'rounded-md border border-gray-300 bg-white px-2 py-1.5 text-[12px]';
   const lbl = 'mb-0.5 text-[10px] font-semibold uppercase text-gray-500';
@@ -1235,13 +1262,12 @@ export default function NewQuotation() {
       <View className="mb-3 rounded-xl border border-gray-200 bg-gray-50 p-2.5">
         <View className="mb-1.5 flex-row items-center justify-between">
           <Text className="text-[10px] font-semibold uppercase text-gray-500">Templates - pick the quotation format</Text>
-          <Pressable onPress={() => { setOpenPanel(openPanel === 'design' ? null : 'design'); setCustomizeOpen(true); }} className="flex-row items-center rounded-md border px-2.5 py-1" style={{ borderColor: openPanel === 'design' ? '#2563EB' : '#D1D5DB', backgroundColor: openPanel === 'design' ? '#EFF6FF' : '#FFFFFF' }}>
-            <Ionicons name="create-outline" size={13} color={openPanel === 'design' ? '#1D4ED8' : '#374151'} />
-            <Text className="ml-1 text-[12px] font-semibold" style={{ color: openPanel === 'design' ? '#1D4ED8' : '#374151' }}>{openPanel === 'design' ? 'Close edit' : 'Edit template'}</Text>
+          <Pressable onPress={() => { setDesigner(true); setCustomizeOpen(true); }} className="flex-row items-center rounded-md border border-gray-300 bg-white px-2.5 py-1">
+            <Ionicons name="create-outline" size={13} color="#374151" />
+            <Text className="ml-1 text-[12px] font-semibold text-gray-700">Edit design</Text>
           </Pressable>
         </View>
         {templateChips}
-        {openPanel === 'design' ? <View className="rounded-lg bg-white p-2">{customizeSection}{saveTemplateSection}</View> : null}
       </View>
       <View className="mb-2 flex-row" style={{ gap: 8 }}>
         <View style={{ flex: 1 }}>
@@ -1344,7 +1370,7 @@ export default function NewQuotation() {
         <View className="flex-row items-start" style={{ gap: 20, height: 'calc(100vh - 100px)' as never }}>
           <View style={{ flex: 1, minWidth: 0, height: '100%' as never }}>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 8 }}>
-              <View className="rounded-2xl border border-gray-200 bg-white p-3">{compactForm}</View>
+              <View className="rounded-2xl border border-gray-200 bg-white p-3">{designer ? designerView : compactForm}</View>
             </ScrollView>
             <View className="pt-2">{generateButton}</View>
           </View>
