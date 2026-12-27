@@ -435,6 +435,7 @@ export function InventoryScreen({ basePath }: { basePath: string }) {
     filters: userId && role ? { seller_id: userId, seller_role: role } : {},
     orderBy: { column: 'name' },
     enabled: !!userId && !!role,
+    all: true,
   });
   const updateProduct = useSupabaseUpdate('products');
   const updateFinanceItem = useSupabaseUpdate('finance_items');

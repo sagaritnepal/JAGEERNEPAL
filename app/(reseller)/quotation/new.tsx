@@ -216,6 +216,7 @@ export default function NewQuotation() {
   const { data: myProducts } = useSupabaseQuery('products', {
     filters: userId ? { seller_id: userId, seller_role: 'reseller' } : {},
     enabled: !!userId,
+    all: true,
   });
 
   const nextSeq = useMemo(() => {
