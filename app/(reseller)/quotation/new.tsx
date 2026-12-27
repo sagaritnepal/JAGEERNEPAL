@@ -206,7 +206,7 @@ export default function NewQuotation() {
   const [terms, setTerms] = useState(MANSA_TERMS);
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
   const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
-  const [tab, setTab] = useState<'client' | 'items' | 'terms' | 'design'>('client');
+  const [openPanel, setOpenPanel] = useState<'terms' | 'design' | null>(null);
   const [clientPickerOpen, setClientPickerOpen] = useState(false);
   const phoneContacts = usePhoneContacts();
   const { data: myCustomers } = useSupabaseQuery('customers', {
@@ -1168,6 +1168,92 @@ export default function NewQuotation() {
     </View>
   );
 
+  // Wide web: the whole entry form on one screen - small boxes, items as table rows, Terms and Design folded away until opened.
+  const sm = 'rounded-md border border-gray-300 bg-white px-2 py-1.5 text-[12px]';
+  const lbl = 'mb-0.5 text-[10px] font-semibold uppercase text-gray-500';
+  const compactForm = (
+    <View>
+      {!hasBusinessInfo || editingBusiness ? businessSection : null}
+      <View className="mb-2 flex-row" style={{ gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Text className={lbl}>Client</Text>
+          <Pressable onPress={() => setClientPickerOpen(true)} accessibilityRole="button" accessibilityLabel="Pick a client">
+            <View pointerEvents="none" className={`flex-row items-center ${sm}`}>
+              <TextInput value={clientName} editable={false} placeholder="Tap to pick a customer" className="flex-1 text-[12px]" />
+              <Ionicons name="search" size={13} color="#9CA3AF" />
+            </View>
+          </Pressable>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text className={lbl}>Address</Text>
+          <TextInput value={clientAddress} onChangeText={setClientAddress} placeholder="Client address" className={sm} />
+        </View>
+      </View>
+      <View className="mb-2 flex-row" style={{ gap: 8 }}>
+        <View style={{ flex: 2 }}>
+          <Text className={lbl}>Subject</Text>
+          <TextInput value={subject} onChangeText={setSubject} placeholder="e.g. 4MP CCTV System Installation" className={sm} />
+        </View>
+        <View style={{ flex: 1.2 }}>
+          <Text className={lbl}>Date</Text>
+          <DateField value={date} onChange={setDate} />
+        </View>
+        <View style={{ flex: 1.3 }}>
+          <Text className={lbl}>Quote no.</Text>
+          <TextInput value={quoteNo} onChangeText={(v) => { setQuoteNo(v); setQuoteNoTouched(true); }} className={sm} />
+        </View>
+      </View>
+      <View className="mb-2 flex-row" style={{ gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Text className={lbl}>Salesperson</Text>
+          <TextInput value={salespersonName} onChangeText={setSalespersonName} className={sm} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text className={lbl}>Phone</Text>
+          <TextInput value={salespersonPhone} onChangeText={setSalespersonPhone} keyboardType="phone-pad" className={sm} />
+        </View>
+      </View>
+      <View className="mb-1 flex-row items-center justify-between">
+        <Text className={lbl}>Items</Text>
+        <Pressable onPress={addRow}><Text className="text-[12px] font-semibold text-blue-600">+ Add item</Text></Pressable>
+      </View>
+      <View className="mb-1 flex-row" style={{ gap: 4 }}>
+        {[['', 30], ['Subject', 2], ['Model', 1.2], ['Unit', 0.7], ['MRP', 0.8], ['Disc.', 0.7], ['Rate', 0.8], ['Qty', 0.5], ['Amount', 0.9], ['', 18]].map(([h, w], i) => (
+          <Text key={i} className="text-[10px] font-semibold text-gray-400" style={typeof w === 'number' && w > 5 ? { width: w } : { flex: w as number }}>{h}</Text>
+        ))}
+      </View>
+      {items.map((row, index) => (
+        <View key={index} className="mb-1 flex-row items-center" style={{ gap: 4 }}>
+          <Pressable onPress={() => setPickerRowIndex(index)} className="h-[30px] w-[30px] items-center justify-center overflow-hidden rounded bg-gray-100">
+            {row.photoUrl ? <Image source={{ uri: row.photoUrl }} className="h-full w-full" resizeMode="cover" /> : <Ionicons name="images-outline" size={14} color="#9CA3AF" />}
+          </Pressable>
+          <TextInput value={row.subject} onChangeText={(v) => updateRow(index, { subject: v })} onFocus={() => { if (!row.subject.trim()) setPickerRowIndex(index); }} placeholder="Pick from inventory" className={sm} style={{ flex: 2, minWidth: 0 }} />
+          <TextInput value={row.model} onChangeText={(v) => updateRow(index, { model: v })} placeholder="Model" className={sm} style={{ flex: 1.2, minWidth: 0, textTransform: 'none' }} />
+          <TextInput value={row.unit} onChangeText={(v) => updateRow(index, { unit: v })} placeholder="pcs" className={sm} style={{ flex: 0.7, minWidth: 0, textTransform: 'none' }} />
+          <TextInput value={row.mrp} onChangeText={(v) => updateRow(index, { mrp: decimalInput(v) })} placeholder="MRP" keyboardType="numeric" className={sm} style={{ flex: 0.8, minWidth: 0 }} />
+          <TextInput value={row.discount} onChangeText={(v) => updateRow(index, { discount: decimalInput(v) })} placeholder="0" keyboardType="numeric" className={sm} style={{ flex: 0.7, minWidth: 0 }} />
+          <TextInput value={row.rate} onChangeText={(v) => updateRow(index, { rate: decimalInput(v) })} placeholder="Rate" keyboardType="numeric" className={sm} style={{ flex: 0.8, minWidth: 0 }} />
+          <TextInput value={row.qty} onChangeText={(v) => updateRow(index, { qty: digitsInput(v) })} placeholder="1" keyboardType="numeric" className={sm} style={{ flex: 0.5, minWidth: 0 }} />
+          <Text className="text-right text-[12px] font-bold text-gray-900" style={{ flex: 0.9 }} numberOfLines={1}>{rowAmount(row).toLocaleString()}</Text>
+          <Pressable onPress={() => removeRow(index)} hitSlop={6} style={{ width: 18 }}><Ionicons name="trash-outline" size={14} color="#DC2626" /></Pressable>
+        </View>
+      ))}
+      <View className="mb-2 mt-1 flex-row items-center justify-between">
+        <View className="flex-row" style={{ gap: 6 }}>
+          {([['terms', 'Terms & template'], ['design', 'Design']] as const).map(([k, label]) => (
+            <Pressable key={k} onPress={() => setOpenPanel(openPanel === k ? null : k)} className="flex-row items-center rounded-md border px-2.5 py-1" style={{ borderColor: openPanel === k ? '#2563EB' : '#D1D5DB', backgroundColor: openPanel === k ? '#EFF6FF' : '#FFFFFF' }}>
+              <Text className="text-[12px] font-semibold" style={{ color: openPanel === k ? '#1D4ED8' : '#374151' }}>{label}</Text>
+              <Ionicons name={openPanel === k ? 'chevron-up' : 'chevron-down'} size={12} color="#6B7280" style={{ marginLeft: 4 }} />
+            </Pressable>
+          ))}
+        </View>
+        <Text className="text-[15px] font-extrabold text-gray-900">Total NPR {total.toLocaleString()}</Text>
+      </View>
+      {openPanel === 'terms' ? termsSection : null}
+      {openPanel === 'design' ? <>{customizeSection}{saveTemplateSection}</> : null}
+    </View>
+  );
+
   // The preview sits in the page itself, under the items, and follows what is typed.
   const previewPanel =
     Platform.OS === 'web' ? (
@@ -1189,20 +1275,8 @@ export default function NewQuotation() {
         // while the form scrolls).
         <View className="flex-row items-start" style={{ gap: 20, height: 'calc(100vh - 100px)' as never }}>
           <View style={{ flex: 1, minWidth: 0, height: '100%' as never }}>
-            <View className="mb-2 flex-row" style={{ gap: 6 }}>
-              {([['client', 'Client'], ['items', 'Items'], ['terms', 'Terms'], ['design', 'Design']] as const).map(([k, label]) => (
-                <Pressable key={k} onPress={() => setTab(k)} className="rounded-lg border px-4 py-1.5" style={{ borderColor: tab === k ? '#2563EB' : '#D1D5DB', backgroundColor: tab === k ? '#EFF6FF' : '#FFFFFF' }}>
-                  <Text className="text-[13px] font-semibold" style={{ color: tab === k ? '#1D4ED8' : '#374151' }}>{label}</Text>
-                </Pressable>
-              ))}
-            </View>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 8 }}>
-              <View className="rounded-2xl border border-gray-200 bg-white p-3">
-                {tab === 'client' ? <>{businessSection}{clientSection}{quoteSection}</> : null}
-                {tab === 'items' ? itemsSection : null}
-                {tab === 'terms' ? termsSection : null}
-                {tab === 'design' ? <>{customizeSection}{saveTemplateSection}</> : null}
-              </View>
+              <View className="rounded-2xl border border-gray-200 bg-white p-3">{compactForm}</View>
             </ScrollView>
             <View className="pt-2">{generateButton}</View>
           </View>
