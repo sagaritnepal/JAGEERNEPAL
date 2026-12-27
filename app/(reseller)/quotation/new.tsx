@@ -986,11 +986,11 @@ export default function NewQuotation() {
   // The preview sits in the page itself, under the items, and follows what is typed.
   const previewPanel =
     Platform.OS === 'web' ? (
-      <View className="mt-4 overflow-hidden rounded-2xl border border-gray-200 bg-white">
+      <View className={wide ? 'overflow-hidden rounded-2xl border border-gray-200 bg-white' : 'mt-4 overflow-hidden rounded-2xl border border-gray-200 bg-white'}>
         <View className="border-b border-gray-100 px-4 py-2.5">
           <Text className="text-[13px] font-bold text-gray-900">Preview</Text>
         </View>
-        {createElement('iframe', { srcDoc: liveHtml, title: 'Quotation preview', style: { border: 0, width: '100%', height: 1150, backgroundColor: '#FFFFFF' } })}
+        {createElement('iframe', { srcDoc: liveHtml, title: 'Quotation preview', style: { border: 0, width: '100%', height: wide ? 'calc(100vh - 150px)' : 1150, backgroundColor: '#FFFFFF' } })}
       </View>
     ) : null;
 
@@ -1000,24 +1000,21 @@ export default function NewQuotation() {
       <Text className="mb-4 text-2xl font-bold text-gray-900">Generate Quotation</Text>
 
       {wide ? (
-        // Wide web: the details on the left, the items (the part that grows)
-        // on the right, so the form uses the room beside the sidebar instead
-        // of stretching one column of fields across it.
+        // Wide web: two screens side by side - the entry form on the left, the quotation as it will print on the right (it stays in view
+        // while the form scrolls).
         <View className="flex-row items-start" style={{ gap: 24 }}>
-          <View style={{ flex: 2, minWidth: 0 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             {businessSection}
             <View className="rounded-2xl border border-gray-200 bg-white p-4">
               {clientSection}
               {quoteSection}
+              {itemsSection}
               {termsSection}
-{customizeSection}
+              {customizeSection}
+              {generateButton}
             </View>
           </View>
-          <View className="rounded-2xl border border-gray-200 bg-white p-4" style={{ flex: 3, minWidth: 0 }}>
-            {itemsSection}
-            {generateButton}
-            {previewPanel}
-          </View>
+          <View style={{ flex: 1, minWidth: 0, position: 'sticky' as never, top: 0 }}>{previewPanel}</View>
         </View>
       ) : (
         <>
