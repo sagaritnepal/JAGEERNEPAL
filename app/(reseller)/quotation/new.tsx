@@ -54,13 +54,14 @@ const TABLE_DESIGNS: [string, string][] = [
 ];
 
 const MANSA_DEFAULTS = {
-  showLogo: true, showMrp: true, showDiscount: true,
+  showLogo: true, showMrp: true, showDiscount: false, showTax: true,
   font: 'Calibri', accent: '#000000', headerFill: '', tableStyle: 'grid',
   companyName: '', address: '', contact: '', reg: '', vat: '',
   quoteLabel: 'Quote no.', dateLabel: 'Date:', heading: '',
   clientLabel: 'CLIENT:', addressLabel: 'Address:',
   colItem: 'Item', colSubject: 'Subject', colDescription: 'Description', colMrp: 'MRP', colDiscount: 'Discount', colRate: 'Rate', colQty: 'Qty', colAmount: 'Amount',
   unit: '(NRs.)', totalLabel: 'TOTAL (NRs.)', termsHeading: 'Terms & Conditions:',
+  discountLabel: 'Discount', taxableLabel: 'Taxable Amount', vatLabel: '', vatRate: '13', grandLabel: 'G. Total',
   thanks: 'With Thanks & Regards,', behalf: '', signName: '', signTitle: 'Managing Director',
 };
 type MansaCustom = typeof MANSA_DEFAULTS;
@@ -86,6 +87,11 @@ const MANSA_TEXT_FIELDS: [keyof MansaCustom, string, string][] = [
   ['colAmount', 'Column: Amount', ''],
   ['unit', 'Unit under the headings', ''],
   ['totalLabel', 'Total label', ''],
+  ['discountLabel', 'Discount label', ''],
+  ['taxableLabel', 'Taxable amount label', ''],
+  ['vatLabel', 'VAT label', 'VAT <rate>%'],
+  ['vatRate', 'VAT rate %', ''],
+  ['grandLabel', 'Grand total label', ''],
   ['termsHeading', 'Terms heading', ''],
   ['thanks', 'Closing line', ''],
   ['behalf', 'On Behalf of line', 'On Behalf of <company>,'],
@@ -257,6 +263,13 @@ export default function NewQuotation() {
   }
 
   const total = useMemo(() => items.filter(isFilledRow).reduce((sum, row) => sum + rowAmount(row), 0), [items]);
+  // The whole-quotation discount, then the taxable amount, VAT and the grand total under the items' total.
+  const [billDiscount, setBillDiscount] = useState('');
+  const discountAmt = Math.min(total, parseAmount(billDiscount) ?? 0);
+  const taxable = total - discountAmt;
+  const vatAmt = cz.showTax ? Math.round(taxable * (parseAmount(cz.vatRate) ?? 0)) / 100 : 0;
+  const grandTotal = taxable + vatAmt;
+  const fmt = (n: number) => String(Math.round(n * 100) / 100);
 
   async function handleSaveBusiness() {
     if (!userId || !bizName.trim()) {
@@ -511,8 +524,19 @@ export default function NewQuotation() {
         <tr>
           <td colspan="${n - 3}" style="${cell}"></td>
           <td colspan="2" style="${cell}font-weight:bold;white-space:nowrap;">${escapeHtml(cz.totalLabel)}</td>
-          <td style="${cell}font-weight:bold;text-align:center;">${total}</td>
+          <td style="${cell}font-weight:bold;text-align:center;">${fmt(total)}</td>
         </tr>
+        ${cz.showTax
+          ? [
+              discountAmt > 0 ? [cz.discountLabel, discountAmt] : null,
+              [cz.taxableLabel, taxable],
+              [cz.vatLabel.trim() || `VAT ${cz.vatRate}%`, vatAmt],
+              [cz.grandLabel, grandTotal],
+            ]
+              .filter((r): r is [string, number] => !!r)
+              .map(([label, value]) => `<tr><td colspan="${n - 3}" style="${cell}"></td><td colspan="2" style="${cell}font-weight:bold;white-space:nowrap;">${escapeHtml(label)}</td><td style="${cell}font-weight:bold;text-align:center;">${fmt(value)}</td></tr>`)
+              .join('')
+          : ''}
       </table>
 
       <div style="margin-top:18px;font-size:13px;font-weight:bold;line-height:1.45;">
@@ -673,7 +697,7 @@ export default function NewQuotation() {
     return () => clearTimeout(t);
     // buildQuotationHtml reads these; it is not itself a stable value
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientName, clientAddress, subject, quoteNo, date, terms, items, template, cz, salespersonName, salespersonPhone, profile, total]);
+  }, [clientName, clientAddress, subject, quoteNo, date, terms, items, template, cz, salespersonName, salespersonPhone, profile, total, billDiscount]);
 
   // Shows the quotation exactly as it will print, without saving anything: a window over the form on the web, the system's own
   // print preview on a phone.
@@ -765,7 +789,7 @@ export default function NewQuotation() {
         salesperson_phone: salespersonPhone.trim() || null,
         items: quotationItems,
         terms,
-        total,
+        total: grandTotal,
         pdf_path: pdfPath,
       } as any);
 
@@ -1134,7 +1158,7 @@ export default function NewQuotation() {
         {customizeOpen && (
           <>
             <View className="mb-3 flex-row flex-wrap" style={{ gap: 8 }}>
-              {([['showLogo', 'Logo'], ['showMrp', 'MRP column'], ['showDiscount', 'Discount column']] as [keyof MansaCustom, string][]).map(([k, label]) => {
+              {([['showLogo', 'Logo'], ['showMrp', 'MRP column'], ['showDiscount', 'Discount column'], ['showTax', 'Discount / VAT / G. total rows']] as [keyof MansaCustom, string][]).map(([k, label]) => {
                 const on = !!cz[k];
                 return (
                   <Pressable
@@ -1187,7 +1211,7 @@ export default function NewQuotation() {
             {([
               ['Header', ['companyName', 'address', 'contact', 'reg', 'vat']],
               ['Quote lines', ['quoteLabel', 'dateLabel', 'heading', 'clientLabel', 'addressLabel']],
-              ['Table headings', ['colItem', 'colSubject', 'colDescription', 'colMrp', 'colDiscount', 'colRate', 'colQty', 'colAmount', 'unit', 'totalLabel']],
+              ['Table headings', ['colItem', 'colSubject', 'colDescription', 'colMrp', 'colDiscount', 'colRate', 'colQty', 'colAmount', 'unit', 'totalLabel', 'discountLabel', 'taxableLabel', 'vatLabel', 'vatRate', 'grandLabel']],
               ['Footer and signature', ['termsHeading', 'thanks', 'behalf', 'signName', 'signTitle']],
             ] as [string, string[]][]).map(([group, keys]) => (
               <View key={group} className="mb-2">
@@ -1373,7 +1397,13 @@ export default function NewQuotation() {
           <Ionicons name="add" size={14} color="#2563EB" />
           <Text className="ml-1 text-[12px] font-semibold text-blue-600">Add item</Text>
         </Pressable>
-        <Text className="text-[15px] font-extrabold text-gray-900">Total NPR {total.toLocaleString()}</Text>
+        <View className="flex-row items-center" style={{ gap: 10 }}>
+          <View className="flex-row items-center" style={{ gap: 4 }}>
+            <Text className="text-[11px] font-semibold text-gray-500">Discount</Text>
+            <TextInput value={billDiscount} onChangeText={(v) => setBillDiscount(decimalInput(v))} placeholder="0" keyboardType="numeric" className={sm} style={{ width: 80 }} />
+          </View>
+          <Text className="text-[15px] font-extrabold text-gray-900">{cz.showTax ? 'G. Total' : 'Total'} NPR {grandTotal.toLocaleString()}</Text>
+        </View>
       </View>
     </View>
   );
