@@ -601,10 +601,10 @@ export default function NewQuotation() {
   // The preview is drawn as the A4 sheet it prints on (210 x 297 mm, with the page margin), on a grey desk, shrunk to fit the panel.
   function asPaper(html: string): string {
     const paper = `<style>
-      html { background: #E5E7EB; }
+      html { background: #E5E7EB; overflow: hidden; }
       body { box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 12px auto !important; padding: 14mm !important; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); transform-origin: top left; }
     </style>`;
-    const fit = `<script>(function(){function f(){var w=document.documentElement.clientWidth-24,p=794,z=Math.min(1,w/p);document.body.style.zoom=z;}window.addEventListener('resize',f);f();})();</script>`;
+    const fit = `<script>(function(){function f(){var w=document.documentElement.clientWidth-24,h=document.documentElement.clientHeight-24,z=Math.min(1,w/794,h/1123);document.body.style.zoom=z;}window.addEventListener('resize',f);f();})();</script>`;
     return html.replace('</head>', `${paper}</head>`).replace('</body>', `${fit}</body>`);
   }
 
@@ -1174,20 +1174,20 @@ export default function NewQuotation() {
         <View className="border-b border-gray-100 px-4 py-2.5">
           <Text className="text-[13px] font-bold text-gray-900">Preview</Text>
         </View>
-        {createElement('iframe', { srcDoc: liveHtml, title: 'Quotation preview', style: { border: 0, width: '100%', height: wide ? 'calc(100vh - 150px)' : 1150, backgroundColor: '#FFFFFF' } })}
+        {createElement('iframe', { srcDoc: liveHtml, title: 'Quotation preview', style: { border: 0, width: '100%', height: wide ? 'calc(100vh - 140px)' : 1150, backgroundColor: '#FFFFFF' } })}
       </View>
     ) : null;
 
   return (
     <>
-    <ScrollView className={wide ? 'flex-1 bg-gray-50 px-8 pt-5' : 'flex-1 bg-gray-50 px-6 pt-4'} contentContainerStyle={{ paddingBottom: 100 }}>
-      <Text className="mb-4 text-2xl font-bold text-gray-900">Generate Quotation</Text>
+    <ScrollView className={wide ? 'flex-1 bg-gray-50 px-8 pt-4' : 'flex-1 bg-gray-50 px-6 pt-4'} scrollEnabled={!wide} contentContainerStyle={{ paddingBottom: wide ? 0 : 100 }}>
+      <Text className="mb-3 text-xl font-bold text-gray-900">Generate Quotation</Text>
 
       {wide ? (
         // Wide web: two screens side by side - the entry form on the left, the quotation as it will print on the right (it stays in view
         // while the form scrolls).
-        <View className="flex-row items-start" style={{ gap: 24 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
+        <View className="flex-row items-start" style={{ gap: 24, height: 'calc(100vh - 100px)' as never }}>
+          <ScrollView style={{ flex: 1, minWidth: 0, height: '100%' as never }} contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator>
             {businessSection}
             <View className="rounded-2xl border border-gray-200 bg-white p-4">
               {clientSection}
@@ -1198,8 +1198,8 @@ export default function NewQuotation() {
               {saveTemplateSection}
               {generateButton}
             </View>
-          </View>
-          <View style={{ flex: 1, minWidth: 0, position: 'sticky' as never, top: 0 }}>{previewPanel}</View>
+          </ScrollView>
+          <View style={{ flex: 1, minWidth: 0 }}>{previewPanel}</View>
         </View>
       ) : (
         <>
