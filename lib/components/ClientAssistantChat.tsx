@@ -185,52 +185,26 @@ export function ClientAssistantChat({ basePath }: { basePath: string }) {
           height: BUTTON_SIZE,
         }}
       >
-        <Animated.View
-          style={{
-            position: 'absolute',
-            top: -8,
-            left: -8,
-            right: -8,
-            bottom: -8,
-            borderRadius: 999,
-            opacity: glowOpacity,
-            transform: [{ scale: glowScale }],
-          }}
-        >
-          <LinearGradient
-            colors={['#60A5FA', '#34D399']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={{ width: '100%', height: '100%', borderRadius: 999 }}
-          />
-        </Animated.View>
-
-        {/* No clipping wrapper: a View combining overflow:hidden, a radius and
-            elevation left the photo invisible on Android (only the ring and
-            glow showed). The photo rounds itself instead, on a white disc so
-            its transparent background doesn't show the glow through it. */}
         <View
           style={{
             width: BUTTON_SIZE,
             height: BUTTON_SIZE,
             borderRadius: BUTTON_SIZE / 2,
-            backgroundColor: '#FFFFFF',
-            shadowColor: '#2563EB',
-            shadowOpacity: 0.45,
+            backgroundColor: '#000000',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderWidth: 3,
+            borderColor: '#FFFFFF',
+            shadowColor: '#000000',
+            shadowOpacity: 0.3,
             shadowRadius: 10,
-            shadowOffset: { width: 0, height: 5 },
+            shadowOffset: { width: 0, height: 6 },
             elevation: 8,
           }}
         >
           <Image
             source={require('../../assets/hanuman-assistant.png')}
-            style={{
-              width: BUTTON_SIZE,
-              height: BUTTON_SIZE,
-              borderRadius: BUTTON_SIZE / 2,
-              borderWidth: 2,
-              borderColor: '#FFFFFF',
-            }}
+            style={{ width: BUTTON_SIZE - 8, height: BUTTON_SIZE - 8, borderRadius: (BUTTON_SIZE - 8) / 2, backgroundColor: '#FFFFFF' }}
             resizeMode="cover"
           />
         </View>
@@ -238,75 +212,85 @@ export function ClientAssistantChat({ basePath }: { basePath: string }) {
         <View
           style={{
             position: 'absolute',
-            top: 0,
-            right: 0,
-            width: 8,
-            height: 8,
-            borderRadius: 999,
-            backgroundColor: '#34D399',
-            borderWidth: 1.5,
-            borderColor: '#fff',
-          }}
-        />
-
-        <View
-          className="items-center justify-center rounded-full bg-white"
-          style={{
-            position: 'absolute',
-            bottom: -2,
+            top: -2,
             right: -2,
-            width: 18,
-            height: 18,
-            shadowColor: '#101828',
-            shadowOpacity: 0.18,
-            shadowRadius: 5,
-            shadowOffset: { width: 0, height: 2 },
-            elevation: 4,
+            width: 20,
+            height: 20,
+            borderRadius: 10,
+            backgroundColor: '#10B981',
+            borderWidth: 2,
+            borderColor: '#FFFFFF',
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
-          <Ionicons name="chatbubble-ellipses-outline" size={9} color="#2563EB" />
+          <Ionicons name="chatbubble" size={9} color="#FFFFFF" />
         </View>
       </Animated.View>
 
-      <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-          <Pressable className="flex-1 justify-end bg-black/40" onPress={close}>
-            <Pressable onPress={() => {}} className="rounded-t-2xl bg-white" style={{ height: '75%' }}>
-              <View className="flex-row items-center justify-between border-b border-gray-100 px-4 py-3">
-                <Text className="text-base font-bold text-gray-900">{assistantName}</Text>
-                <View className="flex-row items-center gap-4">
-                  <Pressable
-                    onPress={() => {
-                      if (speakEnabled) Speech.stop();
-                      setSpeakEnabled((v) => !v);
-                    }}
-                    hitSlop={8}
-                  >
-                    <Ionicons name={speakEnabled ? 'volume-high' : 'volume-mute'} size={20} color="#6B7280" />
-                  </Pressable>
-                  <Pressable onPress={close} hitSlop={8}>
-                    <Ionicons name="close" size={22} color="#6B7280" />
-                  </Pressable>
+          <Pressable style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end', padding: 16 }} onPress={close}>
+            {/* The same chat box as Mansa's website: a black header with Hanuman's picture, a pale grey conversation, a black bubble for
+                you and a white one for Hanuman, a round text box and a crimson Send. */}
+            <Pressable
+              onPress={() => {}}
+              style={{
+                width: Math.min(370, screenWidth - 24),
+                height: Math.min(540, screenHeight - 32),
+                backgroundColor: '#FFFFFF',
+                borderRadius: 16,
+                overflow: 'hidden',
+                boxShadow: '0 12px 40px rgba(0,0,0,0.3)',
+              }}
+            >
+              <View style={{ backgroundColor: '#000000', paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Image
+                  source={require('../../assets/hanuman-assistant.png')}
+                  style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#FFFFFF' }}
+                  resizeMode="contain"
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700', textTransform: 'none' }}>Hanuman AI</Text>
+                  <Text style={{ color: '#FFFFFF', opacity: 0.8, fontSize: 11, textTransform: 'none' }} numberOfLines={2}>Jageer's assistant · tell me what you need</Text>
                 </View>
+                <Pressable
+                  onPress={() => {
+                    if (speakEnabled) Speech.stop();
+                    setSpeakEnabled((v) => !v);
+                  }}
+                  hitSlop={8}
+                  accessibilityLabel="Read replies aloud"
+                >
+                  <Ionicons name={speakEnabled ? 'volume-high' : 'volume-mute'} size={20} color="#FFFFFF" />
+                </Pressable>
+                <Pressable onPress={close} hitSlop={8} accessibilityLabel="Close chat">
+                  <Ionicons name="close" size={24} color="#FFFFFF" />
+                </Pressable>
               </View>
 
-              <ScrollView className="flex-1 px-4 py-3" keyboardShouldPersistTaps="handled">
-                {messages.length === 0 && (
-                  <Text className="mt-6 text-center text-sm text-gray-400">
-                    Tell me what's wrong, like "my water purifier isn't working" - or tap the mic and just say it.
-                  </Text>
-                )}
+              <ScrollView style={{ flex: 1, backgroundColor: '#F4F6FA' }} contentContainerStyle={{ padding: 12, gap: 8 }} keyboardShouldPersistTaps="handled">
+                <View style={{ alignSelf: 'flex-start', maxWidth: '88%', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E3E7EF', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 9 }}>
+                  <Text style={{ color: '#111111', fontSize: 14, lineHeight: 20, textTransform: 'none' }}>{'Namaste! 🙏 I\'m Hanuman, your Jageer assistant. Tell me what\'s wrong, like "my water purifier isn\'t working" - or tap the mic and just say it.'}</Text>
+                </View>
                 {messages.map((m, i) => (
                   <View
                     key={i}
-                    className={`mb-2.5 max-w-[85%] rounded-2xl px-3.5 py-2.5 ${
-                      m.role === 'user' ? 'self-end bg-blue-600' : 'self-start bg-gray-100'
-                    }`}
+                    style={{
+                      alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
+                      maxWidth: '88%',
+                      backgroundColor: m.role === 'user' ? '#000000' : '#FFFFFF',
+                      borderWidth: m.role === 'user' ? 0 : 1,
+                      borderColor: '#E3E7EF',
+                      borderRadius: 14,
+                      paddingHorizontal: 12,
+                      paddingVertical: 9,
+                    }}
                   >
-                    <Text className={m.role === 'user' ? 'text-sm text-white' : 'text-sm text-gray-900'}>{m.text}</Text>
+                    <Text style={{ color: m.role === 'user' ? '#FFFFFF' : '#111111', fontSize: 14, lineHeight: 20, textTransform: 'none' }}>{m.text}</Text>
                   </View>
                 ))}
-                {sending && <Text className="text-xs text-gray-400">Thinking…</Text>}
+                {sending && <Text style={{ fontSize: 12, color: '#9CA3AF', textTransform: 'none' }}>Thinking…</Text>}
               </ScrollView>
 
               {lastResult?.ready && lastResult.category && lastResult.action && (
@@ -321,31 +305,32 @@ export function ClientAssistantChat({ basePath }: { basePath: string }) {
               )}
 
               <View
-                className="flex-row items-center gap-2 border-t border-gray-100 px-3 pt-2.5"
-                style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, paddingBottom: Math.max(insets.bottom, 10), borderTopWidth: 1, borderTopColor: '#E3E7EF', backgroundColor: '#FFFFFF' }}
               >
                 <Pressable
                   onPress={handleMicPress}
+                  accessibilityLabel="Speak"
                   className="h-10 w-10 items-center justify-center rounded-full"
-                  style={{ backgroundColor: recording ? '#FEF2F2' : '#EFF6FF' }}
+                  style={{ backgroundColor: recording ? '#FEF2F2' : '#F4F6FA' }}
                 >
-                  <Ionicons name={recording ? 'stop-circle' : 'mic-outline'} size={20} color={recording ? '#DC2626' : '#2563EB'} />
+                  <Ionicons name={recording ? 'stop-circle' : 'mic-outline'} size={20} color={recording ? '#DC2626' : '#111111'} />
                 </Pressable>
                 <TextInput
                   value={draft}
                   onChangeText={setDraft}
-                  placeholder={recording ? 'Listening…' : 'Type a message'}
+                  placeholder={recording ? 'Listening…' : 'Type a message…'}
                   placeholderTextColor="#9CA3AF"
                   editable={!recording}
-                  className="flex-1 rounded-full border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900"
+                  style={{ flex: 1, minWidth: 0, borderWidth: 1, borderColor: '#CFD6E3', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16, color: '#111111', backgroundColor: '#FFFFFF', textTransform: 'none' }}
                   onSubmitEditing={handleSendText}
                 />
                 <Pressable
                   onPress={handleSendText}
                   disabled={!draft.trim() || sending}
-                  className="h-10 w-10 items-center justify-center rounded-full bg-blue-600 disabled:opacity-40"
+                  accessibilityLabel="Send"
+                  style={{ height: 40, paddingHorizontal: 16, borderRadius: 999, backgroundColor: '#B3132F', alignItems: 'center', justifyContent: 'center', opacity: !draft.trim() || sending ? 0.4 : 1 }}
                 >
-                  <Ionicons name="send" size={16} color="white" />
+                  <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 14, textTransform: 'none' }}>Send</Text>
                 </Pressable>
               </View>
             </Pressable>
