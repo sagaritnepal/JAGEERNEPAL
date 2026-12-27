@@ -11,7 +11,7 @@ import { useSupabaseInsert, useSupabaseQuery, useSupabaseUpdate } from '../../..
 import { supabase } from '../../../lib/supabase';
 import { DateField } from '../../../lib/components/DateTimeFields';
 import { FormSection } from '../../../lib/components/finance/FormSection';
-import { ProductPickerModal } from '../../../lib/components/ProductPickerModal';
+import { InventoryPickerModal, type InventoryPick } from '../../../lib/components/InventoryPickerModal';
 import { WEB_SIDEBAR_MIN_WIDTH } from '../../../lib/components/web/WebSidebarShell';
 import { toSafeImageUri } from '../../../lib/utils/image';
 import { resizeImageForUpload } from '../../../lib/utils/resizeImage';
@@ -19,7 +19,7 @@ import { showAlert, getErrorMessage } from '../../../lib/utils/alert';
 import { adStringToBsOrToday, nepaliFiscalYearSuffix, toBsLabel } from '../../../lib/utils/nepaliDate';
 import { localTodayIso } from '../../../lib/utils/localDate';
 import { parseAmount, decimalInput, digitsInput } from '../../../lib/utils/number';
-import type { Product, QuotationItem } from '../../../types/database.types';
+import type { QuotationItem } from '../../../types/database.types';
 
 const DEFAULT_TERMS = `Above price are Inclusive of VAT amount.
 Order shall be confirmed only after the client company Purchase Order is received.
@@ -105,10 +105,13 @@ interface ItemRow {
   discount: string;
   rate: string;
   qty: string;
+  /** From the Inventory: the item's model and its unit (pcs, kg ...). */
+  model: string;
+  unit: string;
 }
 
 function emptyRow(): ItemRow {
-  return { photoUrl: null, subject: '', description: '', mrp: '', discount: '', rate: '', qty: '1' };
+  return { photoUrl: null, subject: '', description: '', mrp: '', discount: '', rate: '', qty: '1', model: '', unit: '' };
 }
 
 // The letterhead's columns read MRP -> Discount -> Rate: Rate is the
@@ -146,6 +149,10 @@ export default function NewQuotation() {
   const insertQuotation = useSupabaseInsert('quotations');
 
   const { data: myQuotations } = useSupabaseQuery('quotations', {
+    filters: userId ? { owner_id: userId } : {},
+    enabled: !!userId,
+  });
+  const { data: myFinanceItems } = useSupabaseQuery('finance_items', {
     filters: userId ? { owner_id: userId } : {},
     enabled: !!userId,
   });
@@ -316,13 +323,39 @@ export default function NewQuotation() {
     }
   }
 
-  function handleSelectProduct(product: Product) {
+  // The Inventory as the quotation sees it: the products (photo, price, stock) and the items typed into bills, each with the model,
+  // unit and description kept on the Inventory page.
+  const inventoryItems = useMemo((): InventoryPick[] => {
+    const seen = new Set<string>();
+    const out: InventoryPick[] = (myProducts ?? []).map((p) => {
+      seen.add(p.name.trim().toLowerCase());
+      return {
+        key: `p-${p.id}`,
+        name: p.name,
+        model: p.model ?? '',
+        description: p.description ?? '',
+        price: Number(p.price),
+        unit: p.unit ?? '',
+        stock: Number(p.stock_level),
+        imageUrl: p.image_url,
+      };
+    });
+    for (const f of myFinanceItems ?? []) {
+      if (seen.has(f.name.trim().toLowerCase())) continue;
+      out.push({ key: `f-${f.id}`, name: f.name, model: f.model ?? '', description: f.description ?? '', price: f.rate, unit: f.unit ?? '', stock: null, imageUrl: f.image_url ?? null });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+  }, [myProducts, myFinanceItems]);
+
+  function handleSelectInventoryItem(item: InventoryPick) {
     if (pickerRowIndex == null) return;
     updateRow(pickerRowIndex, {
-      photoUrl: product.image_url ? toSafeImageUri(product.image_url) : null,
-      subject: product.name,
-      description: product.description ?? '',
-      mrp: String(product.price),
+      photoUrl: item.imageUrl ? toSafeImageUri(item.imageUrl) : null,
+      subject: item.name,
+      model: item.model,
+      description: item.description,
+      unit: item.unit,
+      rate: item.price != null ? String(item.price) : '',
     });
     setPickerRowIndex(null);
   }
@@ -347,11 +380,11 @@ export default function NewQuotation() {
     const cols = [
       { key: 'item', w: 8, label: cz.colItem },
       { key: 'subject', w: 19, label: cz.colSubject },
-      { key: 'desc', w: 31, label: cz.colDescription },
+      { key: 'desc', w: 29, label: cz.colDescription },
       ...(cz.showMrp ? [{ key: 'mrp', w: 9, label: cz.colMrp }] : []),
       ...(cz.showDiscount ? [{ key: 'disc', w: 10, label: cz.colDiscount }] : []),
       { key: 'rate', w: 9, label: cz.colRate },
-      { key: 'qty', w: 6, label: cz.colQty },
+      { key: 'qty', w: 8, label: cz.colQty },
       { key: 'amount', w: 8, label: cz.colAmount },
     ];
     const sum = cols.reduce((t, c) => t + c.w, 0);
@@ -361,14 +394,14 @@ export default function NewQuotation() {
     const filled = items.filter(isFilledRow);
     const itemRows = filled
       .map((row, i) => {
-        const description = [row.subject, row.description].filter((t) => t && t.trim());
+        const description = [row.subject, row.model.trim() ? `Model: ${row.model.trim()}` : '', row.description].filter((t) => t && t.trim());
         const td = (k: string, html: string) =>
           !has(k) ? '' : `<td style="${cell}text-align:center;font-weight:bold;${k === 'item' ? "vertical-align:top;font-family:'Times New Roman',serif;" : ''}">${html}</td>`;
         return `<tr>
           ${td('item', `${i + 1}.`)}
           <td style="${cell}text-align:center;">${row.photoUrl ? `<img src="${row.photoUrl}" style="max-width:110px;max-height:90px;object-fit:contain;" />` : ''}</td>
           ${td('desc', description.map((t) => escapeHtml(t).replace(/\n/g, '<br/>')).join('<br/>'))}
-          ${td('mrp', money(row.mrp))}${td('disc', money(row.discount))}${td('rate', money(row.rate))}${td('qty', escapeHtml(row.qty))}${td('amount', String(rowAmount(row)))}
+          ${td('mrp', money(row.mrp))}${td('disc', money(row.discount))}${td('rate', money(row.rate))}${td('qty', escapeHtml([row.qty, row.unit.trim()].filter(Boolean).join(' ')))}${td('amount', String(rowAmount(row)))}
         </tr>`;
       })
       .join('');
@@ -453,12 +486,12 @@ export default function NewQuotation() {
         const amount = rowAmount(row);
         return `<tr>
           <td style="border:1px solid #999;padding:6px;text-align:center;">${row.photoUrl ? `<img src="${row.photoUrl}" style="width:70px;height:70px;object-fit:cover;" />` : ''}</td>
-          <td style="border:1px solid #999;padding:6px;">${escapeHtml(row.subject)}</td>
+          <td style="border:1px solid #999;padding:6px;">${escapeHtml(row.subject)}${row.model.trim() ? `<br/><span style="font-size:11px;color:#555;">Model: ${escapeHtml(row.model.trim())}</span>` : ''}</td>
           <td style="border:1px solid #999;padding:6px;font-size:11px;">${escapeHtml(row.description)}</td>
           <td style="border:1px solid #999;padding:6px;text-align:right;">${parseAmount(row.mrp) != null ? parseAmount(row.mrp)!.toLocaleString() : ''}</td>
           <td style="border:1px solid #999;padding:6px;text-align:right;">${parseAmount(row.discount) != null ? parseAmount(row.discount)!.toLocaleString() : ''}</td>
           <td style="border:1px solid #999;padding:6px;text-align:right;">${parseAmount(row.rate) != null ? parseAmount(row.rate)!.toLocaleString() : ''}</td>
-          <td style="border:1px solid #999;padding:6px;text-align:center;">${escapeHtml(row.qty)}</td>
+          <td style="border:1px solid #999;padding:6px;text-align:center;">${escapeHtml([row.qty, row.unit.trim()].filter(Boolean).join(' '))}</td>
           <td style="border:1px solid #999;padding:6px;text-align:right;">${amount.toLocaleString()}</td>
         </tr>`;
       })
@@ -815,7 +848,7 @@ export default function NewQuotation() {
             </Pressable>
             <View className="flex-1 gap-1.5">
               <Pressable onPress={() => setPickerRowIndex(index)} className="self-start">
-                <Text className="text-xs font-semibold text-blue-600">Pick from catalog</Text>
+                <Text className="text-xs font-semibold text-blue-600">Pick from inventory</Text>
               </Pressable>
               <Pressable onPress={() => handleUploadPhotoForRow(index)} className="self-start">
                 <Text className="text-xs font-semibold text-gray-500">Or upload a photo</Text>
@@ -831,6 +864,22 @@ export default function NewQuotation() {
             placeholder="Subject (short name)"
             className="mb-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
           />
+          <View className="mb-2 flex-row gap-2">
+            <TextInput
+              value={row.model}
+              onChangeText={(v) => updateRow(index, { model: v })}
+              placeholder="Model"
+              className="flex-[2] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+              style={{ textTransform: 'none' }}
+            />
+            <TextInput
+              value={row.unit}
+              onChangeText={(v) => updateRow(index, { unit: v })}
+              placeholder="Unit (pcs, kg, m)"
+              className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+              style={{ textTransform: 'none' }}
+            />
+          </View>
           <TextInput
             value={row.description}
             onChangeText={(v) => updateRow(index, { description: v })}
@@ -1031,10 +1080,10 @@ export default function NewQuotation() {
         </>
       )}
 
-      <ProductPickerModal
+      <InventoryPickerModal
         visible={pickerRowIndex != null}
-        products={myProducts ?? []}
-        onSelect={handleSelectProduct}
+        items={inventoryItems}
+        onSelect={handleSelectInventoryItem}
         onClose={() => setPickerRowIndex(null)}
       />
     </ScrollView>

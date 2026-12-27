@@ -227,6 +227,9 @@ export interface Product {
   min_order_qty: number;
   category: string | null;
   image_url: string | null;
+  /** The item's model and unit (pcs, kg ...), set in the Inventory (0135). */
+  model?: string | null;
+  unit?: string | null;
   last_sold_at: string | null;
   is_dead_stock: boolean;
   catalog_id: string | null;
@@ -249,6 +252,10 @@ export interface FinanceItem {
   rate: number | null;
   /** Its picture in the Inventory (0121_inventory_item_pictures.sql); null when it has none. */
   image_url?: string | null;
+  /** Set in the Inventory (0135.sql). */
+  model?: string | null;
+  unit?: string | null;
+  description?: string | null;
   created_at: string;
   updated_at: string;
 }

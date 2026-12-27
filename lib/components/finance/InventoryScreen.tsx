@@ -1,6 +1,6 @@
 // lib/components/finance/InventoryScreen.tsx
 import { useMemo, useState, type ReactNode } from 'react';
-import { View, Text, Pressable, Switch, useWindowDimensions } from 'react-native';
+import { View, Text, TextInput, Pressable, Switch, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore, useRole } from '../../hooks/useAuth';
@@ -79,6 +79,10 @@ interface InventoryRow {
   imageUrl: string | null;
   /** Switched on for the marketplace (products.is_listed). */
   listed: boolean;
+  /** What a quotation picks up with the item (0135): its model, its unit (pcs, kg ...) and its description. */
+  model: string;
+  unit: string;
+  description: string;
 }
 
 /** One line of an item on a bill: units that came in (a Purchase) or went out (a Sale). */
@@ -106,6 +110,58 @@ const rs = (n: number | null) => (n == null ? '—' : n.toLocaleString(undefined
 /** The name an item is matched by across bills: trimmed, any case. */
 const nameKey = (name: string) => name.trim().toLowerCase();
 
+/** The details a quotation picks up with an item: its model, its unit (pcs, kg, m ...) and its description. */
+function ItemDetailsEditor({ row, onSave }: { row: InventoryRow; onSave: (values: { model: string; unit: string; description: string }) => Promise<void> }) {
+  const [model, setModel] = useState(row.model);
+  const [unit, setUnit] = useState(row.unit);
+  const [description, setDescription] = useState(row.description);
+  const [saving, setSaving] = useState(false);
+  const changed = model !== row.model || unit !== row.unit || description !== row.description;
+  const box = { textTransform: 'none' } as const;
+  return (
+    <View className="rounded-xl border border-gray-200 bg-white px-4 py-3" style={{ gap: 8 }}>
+      <Text className="text-[11px] font-semibold capitalize tracking-wide text-gray-400">Used on quotations</Text>
+      <View className="flex-row" style={{ gap: 8 }}>
+        <View style={{ flex: 2 }}>
+          <Text className="mb-1 text-xs font-medium text-gray-600">Model</Text>
+          <TextInput value={model} onChangeText={setModel} placeholder="e.g. DS-2CD1023G0E-I" placeholderTextColor="#9CA3AF" style={box} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text className="mb-1 text-xs font-medium text-gray-600">Unit</Text>
+          <TextInput value={unit} onChangeText={setUnit} placeholder="pcs, kg, m" placeholderTextColor="#9CA3AF" style={box} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
+        </View>
+      </View>
+      <View>
+        <Text className="mb-1 text-xs font-medium text-gray-600">Description / specs</Text>
+        <TextInput
+          value={description}
+          onChangeText={setDescription}
+          multiline
+          placeholder="What the quotation says under the item's name"
+          placeholderTextColor="#9CA3AF"
+          style={{ ...box, minHeight: 64, textAlignVertical: 'top' }}
+          className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+        />
+      </View>
+      <Pressable
+        onPress={async () => {
+          setSaving(true);
+          try {
+            await onSave({ model: model.trim(), unit: unit.trim(), description: description.trim() });
+          } finally {
+            setSaving(false);
+          }
+        }}
+        disabled={!changed || saving}
+        className="self-start rounded-lg bg-blue-600 px-4 py-2"
+        style={{ opacity: !changed || saving ? 0.5 : 1 }}
+      >
+        <Text className="text-[13px] font-semibold text-white">{saving ? 'Saving…' : 'Save details'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 /** One item's stock history in a popup: how many units are in stock now and what is known of them
  * (cost, price, last bought, last sold), then every bill line that brought units in (a Purchase,
  * which includes what was bought from a wholesaler) or took them out (a Sale), with the running
@@ -115,6 +171,7 @@ function StockItemPopup({
   moves,
   businessName,
   onOpenBill,
+  onSaveDetails,
   onClose,
 }: {
   row: InventoryRow;
@@ -122,6 +179,8 @@ function StockItemPopup({
   moves: Movement[];
   businessName: string;
   onOpenBill: (tx: BusinessTransaction) => void;
+  /** Saves the model, unit and description; absent where the page may not edit items. */
+  onSaveDetails?: (values: { model: string; unit: string; description: string }) => Promise<void>;
   onClose: () => void;
 }) {
   useCalendarMode(); // draws its dates again when the AD / BS toggle changes
@@ -329,6 +388,8 @@ function StockItemPopup({
         ))}
       </View>
 
+      {onSaveDetails ? <ItemDetailsEditor row={row} onSave={onSaveDetails} /> : null}
+
       {lines.length === 0 ? (
         <View className="items-center rounded-xl border border-gray-300 bg-white py-8">
           <Text className="text-gray-500">No bill has this item yet.</Text>
@@ -395,6 +456,19 @@ export function InventoryScreen({ basePath }: { basePath: string }) {
       showAlert('Could not add the picture', getErrorMessage(err));
     } finally {
       setUploadingKey(null);
+    }
+  }
+  // The model, unit and description a quotation picks up: a product keeps them on itself; a typed item on its saved item; an item
+  // only the bills know is saved as an item first.
+  async function saveDetails(row: InventoryRow, values: { model: string; unit: string; description: string }) {
+    if (!userId) return;
+    const clean = { model: values.model || null, unit: values.unit || null, description: values.description || null };
+    try {
+      if (row.productId) await updateProduct.mutateAsync({ id: row.productId, values: clean });
+      else if (row.key.startsWith('f-')) await updateFinanceItem.mutateAsync({ id: row.key.slice(2), values: clean });
+      else await createFinanceItem.mutateAsync({ owner_id: userId, name: row.name, ...clean });
+    } catch (err) {
+      showAlert('Could not save the details', getErrorMessage(err));
     }
   }
   // An item's picture, tapped to add or change it (a small camera mark says so).
@@ -527,6 +601,9 @@ export function InventoryScreen({ basePath }: { basePath: string }) {
         productId: product.id,
         imageUrl: product.image_url,
         listed: product.is_listed !== false,
+        model: product.model ?? '',
+        unit: product.unit ?? '',
+        description: product.description ?? '',
       };
     });
 
@@ -553,6 +630,9 @@ export function InventoryScreen({ basePath }: { basePath: string }) {
           productId: null,
           imageUrl: item.image_url ?? null,
           listed: false,
+          model: item.model ?? '',
+          unit: item.unit ?? '',
+          description: item.description ?? '',
         };
       })
       .filter((r): r is InventoryRow => r !== null);
@@ -580,6 +660,9 @@ export function InventoryScreen({ basePath }: { basePath: string }) {
         productId: null,
         imageUrl: null,
         listed: false,
+        model: '',
+        unit: '',
+        description: '',
       });
     }
 
@@ -860,6 +943,7 @@ export function InventoryScreen({ basePath }: { basePath: string }) {
           moves={movementsByName.get(nameKey(viewingRow.name)) ?? []}
           businessName={profile?.business_name ?? profile?.full_name ?? ''}
           onOpenBill={setViewingTx}
+          onSaveDetails={canList ? (values) => saveDetails(viewingRow, values) : undefined}
           onClose={() => setViewingKey(null)}
         />
       )}
