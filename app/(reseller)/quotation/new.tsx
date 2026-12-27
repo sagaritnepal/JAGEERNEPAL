@@ -7,7 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { useAuthStore } from '../../../lib/hooks/useAuth';
-import { useSupabaseInsert, useSupabaseQuery, useSupabaseUpdate } from '../../../lib/hooks/useSupabase';
+import { useSupabaseDelete, useSupabaseInsert, useSupabaseQuery, useSupabaseUpdate } from '../../../lib/hooks/useSupabase';
 import { supabase } from '../../../lib/supabase';
 import { DateField } from '../../../lib/components/DateTimeFields';
 import { FormSection } from '../../../lib/components/finance/FormSection';
@@ -47,6 +47,7 @@ type QuoteTemplate = 'mansa' | 'standard';
 // the form already says (company name, address, phone, REG / VAT, the signature name and the "On Behalf of" line).
 const MANSA_DEFAULTS = {
   showLogo: true, showMrp: true, showDiscount: true,
+  font: 'Calibri', accent: '#000000', headerFill: '',
   companyName: '', address: '', contact: '', reg: '', vat: '',
   quoteLabel: 'Quote no.', dateLabel: 'Date:', heading: '',
   clientLabel: 'CLIENT:', addressLabel: 'Address:',
@@ -147,6 +148,13 @@ export default function NewQuotation() {
   const setProfile = useAuthStore((state) => state.setProfile);
   const updateProfile = useSupabaseUpdate('profiles');
   const insertQuotation = useSupabaseInsert('quotations');
+  const insertTemplate = useSupabaseInsert('quotation_templates');
+  const deleteTemplate = useSupabaseDelete('quotation_templates');
+  const { data: savedTemplates } = useSupabaseQuery('quotation_templates', {
+    filters: userId ? { owner_id: userId } : {},
+    orderBy: { column: 'name' },
+    enabled: !!userId,
+  });
 
   const { data: myQuotations } = useSupabaseQuery('quotations', {
     filters: userId ? { owner_id: userId } : {},
@@ -190,6 +198,8 @@ export default function NewQuotation() {
   const [template, setTemplate] = useState<QuoteTemplate>('mansa');
   const [cz, setCz] = useState<MansaCustom>(MANSA_DEFAULTS);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
+  const [newTemplateName, setNewTemplateName] = useState('');
   const setC = <K extends keyof MansaCustom>(key: K, value: MansaCustom[K]) => setCz((prev) => ({ ...prev, [key]: value }));
   const [terms, setTerms] = useState(MANSA_TERMS);
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
@@ -367,7 +377,7 @@ export default function NewQuotation() {
   function buildMansaHtml(logoDataUri: string | null): string {
     const bs = adStringToBsOrToday(date);
     const bsDate = `${bs.year}-${String(bs.month + 1).padStart(2, '0')}-${String(bs.date).padStart(2, '0')}`;
-    const cell = 'border:1px solid #000;padding:5px 6px;';
+    const cell = `border:1px solid ${cz.accent};padding:5px 6px;`;
     const money = (v: string) => (parseAmount(v) != null ? String(parseAmount(v)) : '');
     const companyName = (cz.companyName || businessName).trim();
     const address = (cz.address || profile?.business_address || '').trim();
@@ -422,10 +432,10 @@ export default function NewQuotation() {
 
     return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
       @page { size: A4; margin: 14mm 14mm; }
-      body { font-family: Calibri, Carlito, Arial, sans-serif; color: #000; margin: 0; padding: 0; }
+      body { font-family: ${cz.font}, Carlito, Arial, sans-serif; color: #000; margin: 0; padding: 0; }
       table { width: 100%; border-collapse: collapse; table-layout: fixed; }
       td, th { font-size: 13px; }
-      th { border: 1px solid #000; padding: 5px 6px; text-align: left; font-weight: bold; }
+      th { border: 1px solid ${cz.accent}; padding: 5px 6px; text-align: left; font-weight: bold;${cz.headerFill ? ` background: ${cz.headerFill};` : ''} }
     </style></head><body>
       <div style="display:flex;align-items:flex-start;justify-content:space-between;">
         <div>${cz.showLogo && logoDataUri ? `<img src="${logoDataUri}" style="height:92px;" />` : ''}</div>
@@ -436,7 +446,7 @@ export default function NewQuotation() {
       </div>
 
       <div style="text-align:center;margin-top:10px;">
-        <div style="font-size:42px;font-weight:bold;text-decoration:underline;line-height:1.1;">${escapeHtml(companyName.toUpperCase())}</div>
+        <div style="font-size:42px;font-weight:bold;text-decoration:underline;line-height:1.1;color:${cz.accent};">${escapeHtml(companyName.toUpperCase())}</div>
         ${address ? `<div style="font-size:17px;font-weight:bold;text-decoration:underline;margin-top:6px;">${escapeHtml(address.toUpperCase())}</div>` : ''}
         ${contact ? `<div style="font-size:13px;font-weight:bold;margin-top:8px;">${escapeHtml(contact)}</div>` : ''}
       </div>
@@ -498,7 +508,8 @@ export default function NewQuotation() {
       .join('');
 
     return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
-      body { font-family: Arial, sans-serif; color: #111; padding: 24px; }
+      @page { size: A4; margin: 14mm 14mm; }
+      body { font-family: Arial, sans-serif; color: #111; padding: 0; }
       table { width: 100%; border-collapse: collapse; margin-top: 12px; }
       th { border: 1px solid #999; padding: 6px; background: #f2f2f2; font-size: 12px; }
     </style></head><body>
@@ -555,13 +566,46 @@ export default function NewQuotation() {
     </body></html>`;
   }
 
+  // A saved design: the base layout, every customised word and colour, and the terms.
+  function applySavedTemplate(t: { id: string; base: string; settings: Record<string, unknown>; terms: string | null }) {
+    setTemplate(t.base === 'standard' ? 'standard' : 'mansa');
+    setCz({ ...MANSA_DEFAULTS, ...(t.settings as Partial<MansaCustom>) });
+    if (t.terms) setTerms(t.terms);
+    setActiveTemplateId(t.id);
+  }
+
+  async function handleSaveTemplate() {
+    const name = newTemplateName.trim();
+    if (!userId || !name) {
+      showAlert('Name the template', 'Type a name for this design first, like "Mansa - installation".');
+      return;
+    }
+    try {
+      await insertTemplate.mutateAsync({ owner_id: userId, name, base: template, settings: cz as unknown as Record<string, unknown>, terms });
+      setNewTemplateName('');
+      showAlert('Template saved', `"${name}" is in the template list now.`);
+    } catch (err) {
+      showAlert('Could not save the template', getErrorMessage(err));
+    }
+  }
+
+  // The preview is drawn as the A4 sheet it prints on (210 x 297 mm, with the page margin), on a grey desk, shrunk to fit the panel.
+  function asPaper(html: string): string {
+    const paper = `<style>
+      html { background: #E5E7EB; }
+      body { box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 12px auto !important; padding: 14mm !important; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); transform-origin: top left; }
+    </style>`;
+    const fit = `<script>(function(){function f(){var w=document.documentElement.clientWidth-24,p=794,z=Math.min(1,w/p);document.body.style.zoom=z;}window.addEventListener('resize',f);f();})();</script>`;
+    return html.replace('</head>', `${paper}</head>`).replace('</body>', `${fit}</body>`);
+  }
+
   // The page's own live preview (web): the quotation as it will print, redrawn a moment after each change.
   const [liveHtml, setLiveHtml] = useState('');
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const t = setTimeout(() => {
       const logo = profile?.business_logo_path ? supabase.storage.from('business-assets').getPublicUrl(profile.business_logo_path).data.publicUrl : null;
-      setLiveHtml(buildQuotationHtml(logo));
+      setLiveHtml(asPaper(buildQuotationHtml(logo)));
     }, 350);
     return () => clearTimeout(t);
     // buildQuotationHtml reads these; it is not itself a stable value
@@ -935,26 +979,56 @@ export default function NewQuotation() {
   const termsSection = (
     <FormSection icon="reader-outline" title="Terms & Conditions">
       <Text className="mb-1 text-xs font-medium text-gray-600">Quotation template</Text>
-      <View className="mb-3 flex-row" style={{ gap: 8 }}>
-        {(['mansa', 'standard'] as QuoteTemplate[]).map((t) => (
-          <Pressable
-            key={t}
-            onPress={() => {
-              if (t === template) return;
-              // The terms follow the template unless they were written by hand.
-              if (terms === MANSA_TERMS || terms === DEFAULT_TERMS) setTerms(t === 'mansa' ? MANSA_TERMS : DEFAULT_TERMS);
-              setTemplate(t);
-            }}
-            accessibilityRole="button"
-            accessibilityState={{ selected: template === t }}
-            className="rounded-lg border px-3.5 py-2"
-            style={{ borderColor: template === t ? '#2563EB' : '#D1D5DB', backgroundColor: template === t ? '#EFF6FF' : '#FFFFFF' }}
-          >
-            <Text className="text-[13px] font-semibold" style={{ color: template === t ? '#1D4ED8' : '#374151' }}>
-              {t === 'mansa' ? 'Mansa' : 'Standard'}
-            </Text>
-          </Pressable>
-        ))}
+      <View className="mb-3 flex-row flex-wrap" style={{ gap: 8 }}>
+        {(['mansa', 'standard'] as QuoteTemplate[]).map((t) => {
+          const on = template === t && !activeTemplateId;
+          return (
+            <Pressable
+              key={t}
+              onPress={() => {
+                if (on) return;
+                // The terms follow the template unless they were written by hand.
+                if (terms === MANSA_TERMS || terms === DEFAULT_TERMS) setTerms(t === 'mansa' ? MANSA_TERMS : DEFAULT_TERMS);
+                setTemplate(t);
+                setCz(MANSA_DEFAULTS);
+                setActiveTemplateId(null);
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              className="rounded-lg border px-3.5 py-2"
+              style={{ borderColor: on ? '#2563EB' : '#D1D5DB', backgroundColor: on ? '#EFF6FF' : '#FFFFFF' }}
+            >
+              <Text className="text-[13px] font-semibold" style={{ color: on ? '#1D4ED8' : '#374151' }}>
+                {t === 'mansa' ? 'Mansa' : 'Standard'}
+              </Text>
+            </Pressable>
+          );
+        })}
+        {(savedTemplates ?? []).map((t) => {
+          const on = activeTemplateId === t.id;
+          return (
+            <View
+              key={t.id}
+              className="flex-row items-center rounded-lg border"
+              style={{ borderColor: on ? '#2563EB' : '#D1D5DB', backgroundColor: on ? '#EFF6FF' : '#FFFFFF' }}
+            >
+              <Pressable onPress={() => applySavedTemplate(t)} accessibilityRole="button" accessibilityState={{ selected: on }} className="py-2 pl-3.5 pr-2">
+                <Text className="text-[13px] font-semibold" style={{ color: on ? '#1D4ED8' : '#374151', textTransform: 'none' }}>{t.name}</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  if (on) setActiveTemplateId(null);
+                  deleteTemplate.mutate(t.id);
+                }}
+                hitSlop={6}
+                accessibilityLabel={`Delete the template ${t.name}`}
+                className="pr-2.5"
+              >
+                <Ionicons name="close-circle" size={16} color="#9CA3AF" />
+              </Pressable>
+            </View>
+          );
+        })}
       </View>
       <TextInput
         value={terms}
@@ -994,6 +1068,31 @@ export default function NewQuotation() {
                 );
               })}
             </View>
+            <Text className="mb-1 mt-1 text-xs font-semibold text-gray-500">Design</Text>
+            <View className="mb-3" style={{ gap: 8 }}>
+              <View className="flex-row flex-wrap items-center" style={{ gap: 6 }}>
+                <Text className="w-24 text-xs font-medium text-gray-600">Font</Text>
+                {['Calibri', 'Arial', 'Times New Roman', 'Verdana'].map((f) => (
+                  <Pressable key={f} onPress={() => setC('font', f)} className="rounded-lg border px-3 py-1.5" style={{ borderColor: cz.font === f ? '#2563EB' : '#D1D5DB', backgroundColor: cz.font === f ? '#EFF6FF' : '#FFFFFF' }}>
+                    <Text className="text-[12.5px] font-semibold" style={{ color: cz.font === f ? '#1D4ED8' : '#374151', fontFamily: f, textTransform: 'none' }}>{f}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <View className="flex-row flex-wrap items-center" style={{ gap: 8 }}>
+                <Text className="w-24 text-xs font-medium text-gray-600">Lines and name</Text>
+                {['#000000', '#1E3A8A', '#B3132F', '#047857', '#374151'].map((c) => (
+                  <Pressable key={c} onPress={() => setC('accent', c)} accessibilityLabel={`Colour ${c}`} className="h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: c, borderWidth: cz.accent === c ? 3 : 1, borderColor: cz.accent === c ? '#93C5FD' : '#D1D5DB' }} />
+                ))}
+              </View>
+              <View className="flex-row flex-wrap items-center" style={{ gap: 8 }}>
+                <Text className="w-24 text-xs font-medium text-gray-600">Heading row</Text>
+                {['', '#F2F2F2', '#DBEAFE', '#FEE2E2', '#D1FAE5'].map((c) => (
+                  <Pressable key={c || 'none'} onPress={() => setC('headerFill', c)} accessibilityLabel={c ? `Fill ${c}` : 'No fill'} className="h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: c || '#FFFFFF', borderWidth: cz.headerFill === c ? 3 : 1, borderColor: cz.headerFill === c ? '#93C5FD' : '#D1D5DB' }}>
+                    {!c ? <Ionicons name="ban-outline" size={14} color="#9CA3AF" /> : null}
+                  </Pressable>
+                ))}
+              </View>
+            </View>
             {MANSA_TEXT_FIELDS.map(([k, label, hint]) => (
               <View key={k} className="mb-2">
                 <Text className="mb-1 text-xs font-medium text-gray-600">{label}</Text>
@@ -1014,6 +1113,27 @@ export default function NewQuotation() {
         )}
       </FormSection>
     ) : null;
+
+  const saveTemplateSection = (
+    <FormSection icon="bookmark-outline" title="Save this design as a template">
+      <Text className="mb-2 text-xs text-gray-500">
+        Keeps the layout, every changed word, the colours and the terms under a name. It then appears in the template list above for the next quotation.
+      </Text>
+      <View className="flex-row items-center" style={{ gap: 8 }}>
+        <TextInput
+          value={newTemplateName}
+          onChangeText={setNewTemplateName}
+          placeholder="Template name"
+          placeholderTextColor="#9CA3AF"
+          className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+          style={{ textTransform: 'none' }}
+        />
+        <Pressable onPress={handleSaveTemplate} disabled={!newTemplateName.trim()} className="rounded-lg bg-blue-600 px-4 py-2.5" style={{ opacity: newTemplateName.trim() ? 1 : 0.5 }}>
+          <Text className="text-[13px] font-semibold text-white">Save template</Text>
+        </Pressable>
+      </View>
+    </FormSection>
+  );
 
   const generateButton = (
     <View style={{ gap: 8 }}>
@@ -1060,6 +1180,7 @@ export default function NewQuotation() {
               {itemsSection}
               {termsSection}
               {customizeSection}
+{saveTemplateSection}
               {generateButton}
             </View>
           </View>
@@ -1074,6 +1195,7 @@ export default function NewQuotation() {
             {itemsSection}
             {termsSection}
 {customizeSection}
+{saveTemplateSection}
             {generateButton}
           </View>
           {previewPanel}

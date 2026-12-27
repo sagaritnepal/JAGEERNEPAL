@@ -260,6 +260,17 @@ export interface FinanceItem {
   updated_at: string;
 }
 
+/** A saved quotation design (0136): the base layout, the customised words and colours, and the terms, under a name. */
+export interface QuotationTemplateRow {
+  id: string;
+  owner_id: string;
+  name: string;
+  base: string;
+  settings: Record<string, unknown>;
+  terms: string | null;
+  created_at: string;
+}
+
 // Moving money between the business's own accounts (Cash and/or a
 // bank_accounts row) - null on either side means Cash, same convention as
 // bank_account_id everywhere else. Doesn't represent income or expense, so
@@ -719,6 +730,7 @@ export interface Database {
         Update: Partial<SavedContact>;
         Relationships: [];
       };
+      quotation_templates: { Row: QuotationTemplateRow; Insert: Partial<QuotationTemplateRow>; Update: Partial<QuotationTemplateRow>; Relationships: [] };
       finance_items: { Row: FinanceItem; Insert: Partial<FinanceItem>; Update: Partial<FinanceItem>; Relationships: [] };
       account_transfers: {
         Row: AccountTransfer;
