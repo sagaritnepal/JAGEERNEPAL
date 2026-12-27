@@ -222,7 +222,7 @@ export function FloatingAssistantChat({ basePath }: { basePath: string }) {
           }}
         >
           <Image
-            source={require('../../assets/sagar-assistant.png')}
+            source={require('../../assets/hanuman-assistant.png')}
             style={{
               width: BUTTON_SIZE,
               height: BUTTON_SIZE,
