@@ -372,8 +372,8 @@ export default function NewQuotation() {
     updateRow(pickerRowIndex, {
       photoUrl: item.imageUrl ? toSafeImageUri(item.imageUrl) : null,
       subject: item.name,
-      model: item.model,
-      description: item.description,
+      model: '',
+      description: [item.model ? `Model: ${item.model}` : '', item.description].filter((t) => t && t.trim()).join(', '),
       unit: item.unit,
       rate: item.price != null ? String(item.price) : '',
     });
@@ -992,8 +992,8 @@ export default function NewQuotation() {
     </FormSection>
   );
 
-  const termsSection = (
-    <FormSection icon="reader-outline" title="Terms & Conditions">
+  const templateChips = (
+    <>
       <Text className="mb-1 text-xs font-medium text-gray-600">Quotation template</Text>
       <View className="mb-3 flex-row flex-wrap" style={{ gap: 8 }}>
         {(['mansa', 'standard'] as QuoteTemplate[]).map((t) => {
@@ -1046,6 +1046,12 @@ export default function NewQuotation() {
           );
         })}
       </View>
+    </>
+  );
+
+  const termsSection = (
+    <FormSection icon="reader-outline" title="Terms & Conditions">
+      {wide ? null : templateChips}
       <TextInput
         value={terms}
         onChangeText={setTerms}
@@ -1174,6 +1180,10 @@ export default function NewQuotation() {
   const compactForm = (
     <View>
       {!hasBusinessInfo || editingBusiness ? businessSection : null}
+      <View className="mb-3 rounded-xl border border-gray-200 bg-gray-50 p-2.5">
+        <Text className="mb-1.5 text-[10px] font-semibold uppercase text-gray-500">Templates - pick the quotation format</Text>
+        {templateChips}
+      </View>
       <View className="mb-2 flex-row" style={{ gap: 8 }}>
         <View style={{ flex: 1 }}>
           <Text className={lbl}>Client</Text>
@@ -1218,7 +1228,7 @@ export default function NewQuotation() {
         <Pressable onPress={addRow}><Text className="text-[12px] font-semibold text-blue-600">+ Add item</Text></Pressable>
       </View>
       <View className="mb-1 flex-row" style={{ gap: 4 }}>
-        {[['', 30], ['Subject', 2], ['Model', 1.2], ['Unit', 0.7], ['MRP', 0.8], ['Disc.', 0.7], ['Rate', 0.8], ['Qty', 0.5], ['Amount', 0.9], ['', 18]].map(([h, w], i) => (
+        {[['', 30], ['Subject', 2], ['Description (model / spec)', 1.8], ['Unit', 0.7], ['MRP', 0.8], ['Disc.', 0.7], ['Rate', 0.8], ['Qty', 0.5], ['Amount', 0.9], ['', 18]].map(([h, w], i) => (
           <Text key={i} className="text-[10px] font-semibold text-gray-400" style={typeof w === 'number' && w > 5 ? { width: w } : { flex: w as number }}>{h}</Text>
         ))}
       </View>
@@ -1228,7 +1238,7 @@ export default function NewQuotation() {
             {row.photoUrl ? <Image source={{ uri: row.photoUrl }} className="h-full w-full" resizeMode="cover" /> : <Ionicons name="images-outline" size={14} color="#9CA3AF" />}
           </Pressable>
           <TextInput value={row.subject} onChangeText={(v) => updateRow(index, { subject: v })} onFocus={() => { if (!row.subject.trim()) setPickerRowIndex(index); }} placeholder="Pick from inventory" className={sm} style={{ flex: 2, minWidth: 0 }} />
-          <TextInput value={row.model} onChangeText={(v) => updateRow(index, { model: v })} placeholder="Model" className={sm} style={{ flex: 1.2, minWidth: 0, textTransform: 'none' }} />
+          <TextInput value={row.description} onChangeText={(v) => updateRow(index, { description: v })} placeholder="Model / spec" className={sm} style={{ flex: 1.8, minWidth: 0, textTransform: 'none' }} />
           <TextInput value={row.unit} onChangeText={(v) => updateRow(index, { unit: v })} placeholder="pcs" className={sm} style={{ flex: 0.7, minWidth: 0, textTransform: 'none' }} />
           <TextInput value={row.mrp} onChangeText={(v) => updateRow(index, { mrp: decimalInput(v) })} placeholder="MRP" keyboardType="numeric" className={sm} style={{ flex: 0.8, minWidth: 0 }} />
           <TextInput value={row.discount} onChangeText={(v) => updateRow(index, { discount: decimalInput(v) })} placeholder="0" keyboardType="numeric" className={sm} style={{ flex: 0.7, minWidth: 0 }} />
