@@ -1180,7 +1180,7 @@ export default function NewQuotation() {
               {itemsSection}
               {termsSection}
               {customizeSection}
-{saveTemplateSection}
+              {saveTemplateSection}
               {generateButton}
             </View>
           </View>
@@ -1194,8 +1194,8 @@ export default function NewQuotation() {
             {quoteSection}
             {itemsSection}
             {termsSection}
-{customizeSection}
-{saveTemplateSection}
+              {customizeSection}
+              {saveTemplateSection}
             {generateButton}
           </View>
           {previewPanel}
