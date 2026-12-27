@@ -11,6 +11,8 @@ import { useSupabaseDelete, useSupabaseInsert, useSupabaseQuery, useSupabaseUpda
 import { supabase } from '../../../lib/supabase';
 import { DateField } from '../../../lib/components/DateTimeFields';
 import { FormSection } from '../../../lib/components/finance/FormSection';
+import { ContactPickerModal } from '../../../lib/components/ContactPickerModal';
+import { usePhoneContacts } from '../../../lib/hooks/usePhoneContacts';
 import { InventoryPickerModal, type InventoryPick } from '../../../lib/components/InventoryPickerModal';
 import { WEB_SIDEBAR_MIN_WIDTH } from '../../../lib/components/web/WebSidebarShell';
 import { toSafeImageUri } from '../../../lib/utils/image';
@@ -204,6 +206,13 @@ export default function NewQuotation() {
   const [terms, setTerms] = useState(MANSA_TERMS);
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
   const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
+  const [clientPickerOpen, setClientPickerOpen] = useState(false);
+  const phoneContacts = usePhoneContacts();
+  const { data: myCustomers } = useSupabaseQuery('customers', {
+    filters: userId ? { owner_id: userId } : {},
+    orderBy: { column: 'name' },
+    enabled: !!userId,
+  });
   const [generating, setGenerating] = useState(false);
 
   // A phone browser is still Platform.OS === 'web', so the two-column layout
@@ -810,12 +819,17 @@ export default function NewQuotation() {
   const clientSection = (
     <FormSection icon="business-outline" title="Client" first>
       <Text className="mb-1 text-xs font-medium text-gray-500">Client name</Text>
-      <TextInput
-        value={clientName}
-        onChangeText={setClientName}
-        placeholder="Client / company name"
-        className="mb-2.5 rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm"
-      />
+      <Pressable onPress={() => setClientPickerOpen(true)} accessibilityRole="button" accessibilityLabel="Pick a client">
+        <View pointerEvents="none" className="mb-2.5 flex-row items-center rounded-lg border border-gray-300 bg-white px-3 py-2.5">
+          <TextInput
+            value={clientName}
+            editable={false}
+            placeholder="Tap to pick a saved customer or type a new one"
+            className="flex-1 text-sm"
+          />
+          <Ionicons name="search" size={16} color="#9CA3AF" />
+        </View>
+      </Pressable>
       <Text className="mb-1 text-xs font-medium text-gray-500">Address</Text>
       <TextInput
         value={clientAddress}
@@ -905,7 +919,8 @@ export default function NewQuotation() {
           <TextInput
             value={row.subject}
             onChangeText={(v) => updateRow(index, { subject: v })}
-            placeholder="Subject (short name)"
+            onFocus={() => { if (!row.subject.trim()) setPickerRowIndex(index); }}
+            placeholder="Subject (tap to pick from inventory)"
             className="mb-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
           />
           <View className="mb-2 flex-row gap-2">
@@ -1201,6 +1216,24 @@ export default function NewQuotation() {
           {previewPanel}
         </>
       )}
+
+      <ContactPickerModal
+        visible={clientPickerOpen}
+        initialQuery={clientName}
+        customers={myCustomers ?? []}
+        phoneContacts={phoneContacts.contacts}
+        onSelectCustomer={(c) => {
+          setClientName(c.name);
+          if (c.address) setClientAddress(c.address);
+          setClientPickerOpen(false);
+        }}
+        onSelectNew={(name) => {
+          setClientName(name);
+          setClientPickerOpen(false);
+        }}
+        onClose={() => setClientPickerOpen(false)}
+        title="Pick a client"
+      />
 
       <InventoryPickerModal
         visible={pickerRowIndex != null}
