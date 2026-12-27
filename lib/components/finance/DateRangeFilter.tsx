@@ -1,12 +1,11 @@
 // lib/components/finance/DateRangeFilter.tsx
 import { useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { DateField } from '../DateTimeFields';
 import { useCalendarMode, type CalendarMode } from '../../hooks/useCalendarMode';
 import { BS_MONTHS, adStringToBs, bsDaysInMonth, bsToAdString } from '../../utils/nepaliDate';
 import { localTodayIso } from '../../utils/localDate';
-import { DropdownPanel, useDropdown } from './DropdownMenu';
 
 // Dates throughout are 'YYYY-MM-DD'; '' means "no limit on this side".
 
@@ -89,6 +88,20 @@ function rangeLabel(from: string, to: string, mode: CalendarMode): string {
 
 const ALL_TIME_FROM = '2000-01-01';
 
+/** Whether `from`..`to` is exactly one whole year of the calendar the app is read in. */
+function isWhole(from: string, to: string, _unit: 'year', mode: CalendarMode): boolean {
+  if (mode === 'bs') {
+    const bs = adStringToBs(from);
+    if (!bs) return false;
+    try {
+      return from === bsToAdString(bs.year, 0, 1) && to === bsToAdString(bs.year, 11, bsDaysInMonth(bs.year, 11));
+    } catch {
+      return false;
+    }
+  }
+  return /^\d{4}-01-01$/.test(from) && to === `${from.slice(0, 4)}-12-31`;
+}
+
 type ReadyRange = { key: string; label: string; sub?: string; from: string; to: string };
 
 /** The ready-made ranges every date filter offers - the same "Select Date" list AIBIZTECH has: Today, Yesterday, This Week,
@@ -133,17 +146,38 @@ const POPUP_PRESETS = [
   { label: '30 days', days: 30 },
 ] as const;
 
-const PANEL_WIDTH = 290;
-/** The dropdown's button is always this wide - about what it was when it held a date ("Aswin 25"),
- * with room for "Yesterday" and a month's range ("Aswin 14 – 28"). A longer label is cut short
- * rather than making the button, and the arrows beside it, move. */
-const BUTTON_WIDTH = 140;
+/** The date button is always this wide - about what a date used to be ("Aswin 25"), with room for "Yesterday" and a month's range
+ * ("Aswin 14 – 28"). A longer label is cut short rather than making the button, and the arrows beside it, move. */
+const BUTTON_WIDTH = 150;
 
-/** The Filter button. It shows the range that is on (or just "Filter" - or what the page calls
- * its resting range) and drops a menu down from itself: the page's own `shortcuts` first
- * (Today, All time ...), then "the last 7 / 14 / 30 days" (counting today as the last day), each
- * applying with one tap, and Custom range, which opens From and To dates on the calendar right
- * there in the menu and applies when you press Apply. Tapping anywhere else closes it. */
+const shortMonthOf = (name: string) => name.slice(0, 3);
+/** "2083 Mag 01" (BS) or "2026 Jan 01" (AD): the line under each choice, as AIBIZTECH writes it. */
+function dayText(ymd: string, mode: CalendarMode): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (mode === 'bs') {
+    const bs = adStringToBs(ymd);
+    if (bs) return `${bs.year} ${shortMonthOf(BS_MONTHS[bs.month])} ${pad2(bs.date)}`;
+  }
+  return `${y} ${new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' })} ${pad2(d)}`;
+}
+const spanText = (from: string, to: string, mode: CalendarMode) =>
+  !to ? `From ${dayText(from, mode)}` : from === to ? dayText(from, mode) : `${dayText(from, mode)} - ${dayText(to, mode)}`;
+
+/** A day the way a Custom Date box shows it: in the calendar the app is read in, the other one under it. */
+const otherMode = (mode: CalendarMode): CalendarMode => (mode === 'bs' ? 'ad' : 'bs');
+function longDay(ymd: string, mode: CalendarMode): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (mode === 'bs') {
+    const bs = adStringToBs(ymd);
+    if (bs) return `${bs.date} ${BS_MONTHS[bs.month]} ${bs.year} BS`;
+  }
+  return `${d} ${new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' })} ${y} AD`;
+}
+
+/** The date Filter button and its "Select Date" sheet - the one AIBIZTECH has: a card in the middle of the screen listing Today,
+ * Yesterday, This Week, This Month, Last Month, This Year, This Fiscal Year, All Time and Custom Date, each with the dates it covers under
+ * its name and a round tick on the right for the one in use. Custom Date opens From and To boxes (a day in the calendar the app is read
+ * in, the other calendar under it) and an Apply button. A page can add its own `shortcuts` (its resting view ...) at the top of the list. */
 function DateFilterDropdown({ from, to, onApply, idleLabel = 'Filter', shortcuts = [], presets = true }: {
   from: string;
   to: string;
@@ -152,115 +186,144 @@ function DateFilterDropdown({ from, to, onApply, idleLabel = 'Filter', shortcuts
   idleLabel?: string;
   /** Ranges only the page knows how to set (its resting day, "all time"), listed first. */
   shortcuts?: { label: string; on: boolean; onSelect: () => void }[];
-  /** The last 7 / 14 / 30 days, between the shortcuts and Custom range. */
+  /** The ready-made ranges (Today ... All Time), between the shortcuts and Custom Date. */
   presets?: boolean;
 }) {
   const [mode] = useCalendarMode();
-  const dropdown = useDropdown(PANEL_WIDTH);
+  const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState(false);
   const [draftFrom, setDraftFrom] = useState(from);
   const [draftTo, setDraftTo] = useState(to);
   const active = !!from || !!to;
   const today = localTodayIso();
 
-  const openMenu = () => {
+  const taken = new Set(shortcuts.map((x) => x.label.toLowerCase()));
+  const ready = presets ? readyRanges(today, mode).filter((r) => !taken.has(r.label.toLowerCase())) : [];
+  const matchesReady = ready.some((r) => from === r.from && to === r.to);
+  const matchesShortcut = shortcuts.some((x) => x.on);
+  const customOn = active && !matchesReady && !matchesShortcut;
+
+  const openSheet = () => {
     setDraftFrom(from);
     setDraftTo(to);
     setCustom(false);
-    dropdown.show();
+    setOpen(true);
   };
-  const close = dropdown.hide;
+  const close = () => setOpen(false);
   const applyRange = (f: string, t: string) => {
     close();
     onApply(f, t);
   };
-  const apply = () => {
+  const applyCustom = () => {
+    if (!draftFrom || !draftTo) return;
     // A From after the To is just the two the wrong way round.
-    if (draftFrom && draftTo && draftFrom > draftTo) applyRange(draftTo, draftFrom);
+    if (draftFrom > draftTo) applyRange(draftTo, draftFrom);
     else applyRange(draftFrom, draftTo);
   };
 
-  const taken = new Set(shortcuts.map((x) => x.label.toLowerCase()));
-  const ready = presets ? readyRanges(today, mode).filter((r) => !taken.has(r.label.toLowerCase())) : [];
-  const matchesPreset = ready.some((r) => from === r.from && to === r.to);
-  const matchesShortcut = shortcuts.some((x) => x.on);
-  // Custom range is the one in use when the range on is none of the ready-made ones.
-  const customOn = active && !matchesPreset && !matchesShortcut;
-
-  const option = (key: string, label: string, on: boolean, onPress: () => void, trailing?: 'chevron-up' | 'chevron-down') => (
+  const row = (key: string, label: string, sub: string | undefined, on: boolean, onPress: () => void) => (
     <Pressable
       key={key}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
-      className="flex-row items-center px-4 py-3"
-      style={{ gap: 10, backgroundColor: on ? '#EFF6FF' : undefined }}
+      className="flex-row items-center px-6 py-3"
+      style={{ gap: 12 }}
     >
-      <Text className={`flex-1 text-[14px] ${on ? 'font-bold text-blue-700' : 'font-medium text-gray-900'}`} numberOfLines={1}>
-        {label}
-      </Text>
-      {on ? <Ionicons name="checkmark" size={17} color="#1D4ED8" /> : trailing ? <Ionicons name={trailing} size={16} color="#9CA3AF" /> : null}
+      <View className="flex-1">
+        <Text className="text-sm font-semibold text-gray-900" numberOfLines={1}>{label}</Text>
+        {sub ? <Text className="mt-0.5 text-xs text-gray-500" numberOfLines={1}>{sub}</Text> : null}
+      </View>
+      <View className="h-5 w-5 items-center justify-center rounded-full border-2" style={{ borderColor: on ? '#10B981' : '#CBD5E1' }}>
+        {on ? <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: '#10B981' }} /> : null}
+      </View>
     </Pressable>
+  );
+
+  const box = (label: string, value: string, set: (v: string) => void) => (
+    <View className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+      <Text className="mb-1 text-xs font-semibold text-gray-500">{label}</Text>
+      <DateField value={value} onChange={(v) => v && set(v)} />
+      {value ? <Text className="mt-1 text-xs text-gray-500">{longDay(value, otherMode(mode))}</Text> : null}
+    </View>
   );
 
   return (
     <>
       <View className="flex-row items-center" style={{ gap: 6 }}>
         <Pressable
-          ref={dropdown.buttonRef}
-          onPress={openMenu}
+          onPress={openSheet}
           accessibilityRole="button"
-          accessibilityLabel="Filter by date"
-          accessibilityState={{ expanded: dropdown.open }}
-          className="h-9 flex-row items-center rounded-lg border px-3"
+          accessibilityLabel="Select date"
+          className="h-9 flex-row items-center rounded-lg border border-gray-200 bg-white px-3"
           // One size whatever it says ("Today", "Aswin 25", a range): the arrows beside it would
           // otherwise shift about every time the day changes.
-          style={{ gap: 6, width: BUTTON_WIDTH, borderColor: active ? '#2563EB' : '#D1D5DB', backgroundColor: active ? '#EFF6FF' : '#FFFFFF' }}
+          style={{ gap: 8, width: BUTTON_WIDTH }}
         >
-          <Ionicons name="funnel-outline" size={14} color={active ? '#1D4ED8' : '#4B5563'} />
-          <Text className={`flex-1 text-[13px] font-semibold ${active ? 'text-blue-700' : 'text-gray-700'}`} numberOfLines={1}>
+          <Ionicons name="calendar-outline" size={14} color="#2563EB" />
+          <Text className="flex-1 text-xs font-bold text-gray-800" numberOfLines={1}>
             {active ? rangeLabel(from, to, mode) : idleLabel}
           </Text>
-          <Ionicons name="chevron-down" size={13} color={active ? '#1D4ED8' : '#6B7280'} />
         </Pressable>
       </View>
 
-      <DropdownPanel dropdown={dropdown}>
-        {shortcuts.map((x) =>
-          option(x.label, x.label, x.on, () => {
-            close();
-            x.onSelect();
-          })
-        )}
-        {ready.map((r) => option(r.key, r.sub ? `${r.label} (${r.sub})` : r.label, from === r.from && to === r.to, () => applyRange(r.from, r.to)))}
-        <View className="border-t border-gray-100" />
-        {option('custom', 'Custom Date', customOn, () => setCustom((c) => !c), custom ? 'chevron-up' : 'chevron-down')}
-
-        {custom && (
-          <View className="border-t border-gray-100 px-4 pb-4 pt-3">
-            <Text className="mb-1 text-xs font-semibold text-gray-500">From</Text>
-            <DateField value={draftFrom} onChange={(v) => v && setDraftFrom(v)} />
-            <Text className="mb-1 mt-3 text-xs font-semibold text-gray-500">To</Text>
-            <DateField value={draftTo} onChange={(v) => v && setDraftTo(v)} />
-            <Text className="mt-2 text-[11px] text-gray-400">Leave one empty for no limit on that side.</Text>
-            <View className="mt-3 flex-row items-center" style={{ gap: 8 }}>
-              <Pressable
-                onPress={() => {
-                  setDraftFrom('');
-                  setDraftTo('');
-                }}
-                className="rounded-lg border border-gray-300 px-3 py-2"
-              >
-                <Text className="text-[13px] font-bold text-gray-600">Clear</Text>
-              </Pressable>
-              <View className="flex-1" />
-              <Pressable onPress={apply} accessibilityLabel="Apply dates" className="rounded-lg px-5 py-2" style={{ backgroundColor: '#1D4ED8' }}>
-                <Text className="text-[13px] font-bold text-white">Apply</Text>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+        <Pressable className="flex-1 items-center justify-center bg-black/50 p-4" onPress={close}>
+          <Pressable className="w-full overflow-hidden rounded-3xl bg-white" style={{ maxWidth: 384, maxHeight: '90%', boxShadow: '0 20px 50px rgba(16,24,40,0.25)' }} onPress={() => {}}>
+            <View className="flex-row items-center justify-between border-b border-gray-100 px-6 py-4">
+              <Text className="text-lg font-bold text-gray-900">Select Date</Text>
+              <Pressable onPress={close} hitSlop={8} accessibilityLabel="Close">
+                <Ionicons name="close" size={20} color="#94A3B8" />
               </Pressable>
             </View>
-          </View>
-        )}
-      </DropdownPanel>
+
+            {custom ? (
+              <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+                <Pressable onPress={() => setCustom(false)} className="flex-row items-center" style={{ gap: 4 }}>
+                  <Ionicons name="chevron-back" size={16} color="#2563EB" />
+                  <Text className="text-sm font-semibold text-blue-600">All options</Text>
+                </Pressable>
+                {box('From', draftFrom, (v) => {
+                  setDraftFrom(v);
+                  if (draftTo && draftTo < v) setDraftTo('');
+                })}
+                {box('To', draftTo, setDraftTo)}
+                <Pressable
+                  onPress={applyCustom}
+                  disabled={!draftFrom || !draftTo}
+                  accessibilityLabel="Apply dates"
+                  className="h-11 flex-row items-center justify-center rounded-lg"
+                  style={{ gap: 8, backgroundColor: '#2563EB', opacity: !draftFrom || !draftTo ? 0.5 : 1 }}
+                >
+                  <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                  <Text className="text-sm font-semibold text-white">Apply</Text>
+                </Pressable>
+              </ScrollView>
+            ) : (
+              <ScrollView style={{ paddingVertical: 4 }}>
+                {shortcuts.map((x) =>
+                  row(x.label, x.label, undefined, x.on, () => {
+                    close();
+                    x.onSelect();
+                  })
+                )}
+                {ready.map((r) =>
+                  row(
+                    r.key,
+                    r.label,
+                    r.key === 'all' ? 'See Transactions of all time' : r.key === 'fiscal' ? `${r.sub} · Shrawan to Asar` : spanText(r.from, r.to, mode),
+                    from === r.from && to === r.to,
+                    () => applyRange(r.from, r.to)
+                  )
+                )}
+                {row('custom', 'Custom Date', customOn ? spanText(from, to, mode) : 'Select date from calendar', customOn, () => {
+                  setCustom(true);
+                })}
+              </ScrollView>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </>
   );
 }
@@ -338,16 +401,38 @@ export function DateStepFilter({
   const resting = !from && !to;
   const thisMonth = monthRange(today, 0, mode);
 
-  /** The month a press lands on, or null when there is none (nothing after the current month). */
+  /** The range a press lands on, or null when there is nowhere to go (nothing past today). Like AIBIZTECH: a whole month steps a
+   * month, a year a year, a fiscal year a fiscal year, any other stretch (a day, a week, a custom range) by its own length.
+   * From "All Time" or no range, back goes to this month. */
   function target(delta: -1 | 1): { start: string; end: string } | null {
-    if (resting) return delta < 0 ? thisMonth : null;
+    if (resting || (from === ALL_TIME_FROM && !to)) return delta < 0 ? thisMonth : null;
     const anchor = to || today;
+    const kind = readyRanges(today, mode).find((r) => r.from === from && r.to === to)?.key;
     const current = monthRange(anchor, 0, mode);
-    const whole = from === current.start && anchor === current.end;
-    // On a whole month the arrows move a month; on anything else (a day, a week, a custom range) the
-    // first press goes to the month the period ends in.
-    const next = whole ? monthRange(current.start, delta, mode) : delta < 0 ? current : monthRange(anchor, 1, mode);
-    return delta > 0 && next.start > today ? null : next;
+    let next: { start: string; end: string } | null = null;
+    if (from === current.start && anchor === current.end) {
+      next = monthRange(current.start, delta, mode);
+    } else if (kind === 'year' || kind === 'fiscal' || isWhole(from, anchor, 'year', mode)) {
+      const [fy, fm, fd] = from.split('-').map(Number);
+      const bs = adStringToBs(from);
+      try {
+        if (kind === 'fiscal' && bs) {
+          const y = bs.year + delta;
+          next = { start: bsToAdString(y, 3, 1), end: bsToAdString(y + 1, 2, bsDaysInMonth(y + 1, 2)) };
+        } else if (mode === 'bs' && bs) {
+          const y = bs.year + delta;
+          next = { start: bsToAdString(y, 0, 1), end: bsToAdString(y, 11, bsDaysInMonth(y, 11)) };
+        } else {
+          next = { start: `${fy + delta}-${pad2(fm)}-${pad2(fd)}`, end: `${fy + delta}-12-31` };
+        }
+      } catch {
+        next = null;
+      }
+    } else {
+      const len = Math.round((new Date(`${anchor}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 864e5) + 1;
+      next = { start: shiftDay(from, delta * len), end: shiftDay(anchor, delta * len) };
+    }
+    return next && !(delta > 0 && next.start > today) ? next : null;
   }
   const back = target(-1);
   const forward = target(1);
