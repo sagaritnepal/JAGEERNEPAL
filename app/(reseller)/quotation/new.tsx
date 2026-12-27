@@ -152,6 +152,7 @@ export default function NewQuotation() {
   const insertQuotation = useSupabaseInsert('quotations');
   const insertTemplate = useSupabaseInsert('quotation_templates');
   const deleteTemplate = useSupabaseDelete('quotation_templates');
+  const updateTemplate = useSupabaseUpdate('quotation_templates');
   const { data: savedTemplates } = useSupabaseQuery('quotation_templates', {
     filters: userId ? { owner_id: userId } : {},
     orderBy: { column: 'name' },
@@ -584,18 +585,39 @@ export default function NewQuotation() {
     setActiveTemplateId(t.id);
   }
 
+  // Saves the current design under the typed name; a name that already exists is overwritten (after the person typed it on purpose).
   async function handleSaveTemplate() {
     const name = newTemplateName.trim();
     if (!userId || !name) {
       showAlert('Name the template', 'Type a name for this design first, like "Mansa - installation".');
       return;
     }
+    const values = { base: template, settings: cz as unknown as Record<string, unknown>, terms };
     try {
-      await insertTemplate.mutateAsync({ owner_id: userId, name, base: template, settings: cz as unknown as Record<string, unknown>, terms });
+      const same = (savedTemplates ?? []).find((t) => t.name.trim().toLowerCase() === name.toLowerCase());
+      if (same) {
+        await updateTemplate.mutateAsync({ id: same.id, values });
+        setActiveTemplateId(same.id);
+      } else {
+        const created = await insertTemplate.mutateAsync({ owner_id: userId, name, ...values });
+        if (created && (created as { id?: string }).id) setActiveTemplateId((created as { id: string }).id);
+      }
       setNewTemplateName('');
       showAlert('Template saved', `"${name}" is in the template list now.`);
     } catch (err) {
       showAlert('Could not save the template', getErrorMessage(err));
+    }
+  }
+
+  // Writes the current design back into the saved template that is selected.
+  async function handleUpdateActiveTemplate() {
+    const active = (savedTemplates ?? []).find((t) => t.id === activeTemplateId);
+    if (!active) return;
+    try {
+      await updateTemplate.mutateAsync({ id: active.id, values: { base: template, settings: cz as unknown as Record<string, unknown>, terms } });
+      showAlert('Template updated', `"${active.name}" now has the changes.`);
+    } catch (err) {
+      showAlert('Could not update the template', getErrorMessage(err));
     }
   }
 
@@ -1045,6 +1067,14 @@ export default function NewQuotation() {
             </View>
           );
         })}
+        <Pressable
+          onPress={() => { setOpenPanel('design'); setCustomizeOpen(true); setNewTemplateName(''); }}
+          accessibilityRole="button"
+          className="flex-row items-center rounded-lg border border-dashed border-blue-400 px-3.5 py-2"
+        >
+          <Ionicons name="add" size={14} color="#2563EB" />
+          <Text className="ml-1 text-[13px] font-semibold text-blue-600">New template</Text>
+        </Pressable>
       </View>
     </>
   );
@@ -1137,10 +1167,17 @@ export default function NewQuotation() {
     ) : null;
 
   const saveTemplateSection = (
-    <FormSection icon="bookmark-outline" title="Save this design as a template">
+    <FormSection icon="bookmark-outline" title="Save as a template">
       <Text className="mb-2 text-xs text-gray-500">
-        Keeps the layout, every changed word, the colours and the terms under a name. It then appears in the template list above for the next quotation.
+        Change the words, colours and terms above, type a name and save. It joins the list at the top. Using an existing name overwrites that template.
       </Text>
+      {activeTemplateId ? (
+        <Pressable onPress={handleUpdateActiveTemplate} className="mb-2 self-start rounded-lg border border-blue-600 px-3 py-2">
+          <Text className="text-[13px] font-semibold text-blue-600" style={{ textTransform: 'none' }}>
+            Update "{(savedTemplates ?? []).find((t) => t.id === activeTemplateId)?.name ?? ''}" with these changes
+          </Text>
+        </Pressable>
+      ) : null}
       <View className="flex-row items-center" style={{ gap: 8 }}>
         <TextInput
           value={newTemplateName}
@@ -1151,7 +1188,7 @@ export default function NewQuotation() {
           style={{ textTransform: 'none' }}
         />
         <Pressable onPress={handleSaveTemplate} disabled={!newTemplateName.trim()} className="rounded-lg bg-blue-600 px-4 py-2.5" style={{ opacity: newTemplateName.trim() ? 1 : 0.5 }}>
-          <Text className="text-[13px] font-semibold text-white">Save template</Text>
+          <Text className="text-[13px] font-semibold text-white">Save as new</Text>
         </Pressable>
       </View>
     </FormSection>
