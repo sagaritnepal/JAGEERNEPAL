@@ -299,7 +299,16 @@ export default function NewQuotation() {
   const total = useMemo(() => items.filter(isFilledRow).reduce((sum, row) => sum + rowAmount(row), 0), [items]);
   // The whole-quotation discount, then the taxable amount, VAT and the grand total under the items' total.
   const [billDiscount, setBillDiscount] = useState('');
-  const discountAmt = Math.min(total, parseAmount(billDiscount) ?? 0);
+  // Typed as an amount ("500") or as a percent ("10%"); the label shows the other form.
+  const discountIsPct = billDiscount.trim().endsWith('%');
+  const discountTyped = parseAmount(billDiscount.replace('%', '')) ?? 0;
+  const discountAmt = Math.min(total, discountIsPct ? (total * discountTyped) / 100 : discountTyped);
+  const discountText =
+    discountAmt > 0
+      ? discountIsPct
+        ? `${cz.discountLabel} (NPR ${Math.round(discountAmt * 100) / 100})`
+        : `${cz.discountLabel} (${Math.round((total ? (discountAmt / total) * 100 : 0) * 100) / 100}%)`
+      : cz.discountLabel;
   const taxable = total - discountAmt;
   const vatAmt = cz.showTax ? Math.round(taxable * (parseAmount(cz.vatRate) ?? 0)) / 100 : 0;
   const grandTotal = taxable + vatAmt;
@@ -559,12 +568,16 @@ export default function NewQuotation() {
           // TOTAL, then Discount / Taxable Amount / VAT / G. Total when switched on; the left cell is ONE merged cell holding the amount in words.
           const lines: [string, number][] = [[cz.totalLabel, total]];
           if (cz.showTax) {
-            if (discountAmt > 0) lines.push([cz.discountLabel, discountAmt]);
+            if (discountAmt > 0) lines.push([discountText, discountAmt]);
             lines.push([cz.taxableLabel, taxable], [cz.vatLabel.trim() || `VAT ${cz.vatRate}%`, vatAmt], [cz.grandLabel, grandTotal]);
           }
           const words = `<td colspan="${n - 3}" rowspan="${lines.length}" style="${cell}vertical-align:top;font-weight:bold;"><span style="font-size:11px;font-weight:normal;">${escapeHtml(cz.wordsLabel)}</span><br/>${escapeHtml(amountInWords(cz.showTax ? grandTotal : total))}</td>`;
           return lines
-            .map(([label, value], i) => `<tr>${i === 0 ? words : ''}<td colspan="2" style="${cell}font-weight:bold;font-size:12px;">${escapeHtml(label)}</td><td style="${cell}font-weight:bold;text-align:center;">${fmt(value)}</td></tr>`)
+            .map(([label, value], i) => {
+              const g = cz.showTax && i === lines.length - 1;
+              const x = g ? 'font-weight:900;font-size:15px;background:#EEF2F7;' : 'font-weight:bold;font-size:12px;';
+              return `<tr>${i === 0 ? words : ''}<td colspan="2" style="${cell}${x}">${escapeHtml(label)}</td><td style="${cell}${x}text-align:center;">${fmt(value)}</td></tr>`;
+            })
             .join('');
         })()}
       </table>
@@ -1402,7 +1415,7 @@ export default function NewQuotation() {
         <Text className={lbl}>Items</Text>
       </View>
       <View className="mb-1 flex-row" style={{ gap: 4 }}>
-        {[['', 30], ['Subject', 2], ['Description (model / spec)', 1.8], ['Unit', 0.7], ['MRP', 0.8], ['Disc.', 0.7], ['Rate', 0.8], ['Qty', 0.5], ['Amount', 0.9], ['', 18]].map(([h, w], i) => (
+        {[['', 30], ['Subject', 2], ['Description (model / spec)', 1.8], ['MRP', 0.8], ['Disc.', 0.7], ['Rate', 0.8], ['Qty', 0.5], ['Amount', 0.9], ['', 18]].map(([h, w], i) => (
           <Text key={i} className="text-[10px] font-semibold text-gray-400" style={typeof w === 'number' && w > 5 ? { width: w } : { flex: w as number }}>{h}</Text>
         ))}
       </View>
@@ -1413,7 +1426,6 @@ export default function NewQuotation() {
           </Pressable>
           <TextInput value={row.subject} onChangeText={(v) => updateRow(index, { subject: v })} onFocus={() => { if (!row.subject.trim()) setPickerRowIndex(index); }} placeholder="Pick from inventory" className={sm} style={{ flex: 2, minWidth: 0 }} />
           <TextInput value={row.description} onChangeText={(v) => updateRow(index, { description: v })} placeholder="Model / spec" className={sm} style={{ flex: 1.8, minWidth: 0, textTransform: 'none' }} />
-          <TextInput value={row.unit} onChangeText={(v) => updateRow(index, { unit: v })} placeholder="pcs" className={sm} style={{ flex: 0.7, minWidth: 0, textTransform: 'none' }} />
           <TextInput value={row.mrp} onChangeText={(v) => updateRow(index, { mrp: decimalInput(v) })} placeholder="MRP" keyboardType="numeric" className={sm} style={{ flex: 0.8, minWidth: 0 }} />
           <TextInput value={row.discount} onChangeText={(v) => updateRow(index, { discount: decimalInput(v) })} placeholder="0" keyboardType="numeric" className={sm} style={{ flex: 0.7, minWidth: 0 }} />
           <TextInput value={row.rate} onChangeText={(v) => updateRow(index, { rate: decimalInput(v) })} placeholder="Rate" keyboardType="numeric" className={sm} style={{ flex: 0.8, minWidth: 0 }} />
@@ -1427,13 +1439,28 @@ export default function NewQuotation() {
           <Ionicons name="add" size={14} color="#2563EB" />
           <Text className="ml-1 text-[12px] font-semibold text-blue-600">Add item</Text>
         </Pressable>
-        <View className="flex-row items-center" style={{ gap: 10 }}>
-          <View className="flex-row items-center" style={{ gap: 4 }}>
-            <Text className="text-[11px] font-semibold text-gray-500">Discount</Text>
-            <TextInput value={billDiscount} onChangeText={(v) => setBillDiscount(decimalInput(v))} placeholder="0" keyboardType="numeric" className={sm} style={{ width: 80 }} />
+      </View>
+      <View className="mb-1 self-end rounded-lg border border-gray-300" style={{ width: 270, overflow: 'hidden' }}>
+        {([
+          ['Total', `NPR ${total.toLocaleString()}`, 'plain'],
+          ['disc', '', 'input'],
+          ...(cz.showTax
+            ? ([
+                ['Taxable amount', `NPR ${taxable.toLocaleString()}`, 'plain'],
+                [cz.vatLabel.trim() || `VAT ${cz.vatRate}%`, `NPR ${vatAmt.toLocaleString()}`, 'plain'],
+              ] as [string, string, string][])
+            : []),
+          ['G. Total', `NPR ${grandTotal.toLocaleString()}`, 'grand'],
+        ] as [string, string, string][]).map(([label, value, kind], i) => (
+          <View key={label + i} className="flex-row items-center justify-between px-2 py-1" style={{ borderTopWidth: i ? 1 : 0, borderColor: '#E5E7EB', backgroundColor: kind === 'grand' ? '#EFF6FF' : undefined }}>
+            <Text className={kind === 'grand' ? 'text-[15px] font-black text-gray-900' : 'text-[12px] text-gray-600'} style={{ textTransform: 'none' }}>{kind === 'input' ? discountText : label}</Text>
+            {kind === 'input' ? (
+              <TextInput value={billDiscount} onChangeText={(v) => setBillDiscount(v.replace(/[^0-9.%]/g, '').replace(/%(?=.)/g, ''))} placeholder="amount or %" className={sm} style={{ width: 100, textAlign: 'right' }} />
+            ) : (
+              <Text className={kind === 'grand' ? 'text-[15px] font-black text-gray-900' : 'text-[12px] font-bold text-gray-900'}>{value}</Text>
+            )}
           </View>
-          <Text className="text-[15px] font-extrabold text-gray-900">{cz.showTax ? 'G. Total' : 'Total'} NPR {grandTotal.toLocaleString()}</Text>
-        </View>
+        ))}
       </View>
     </View>
   );
