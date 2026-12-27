@@ -206,6 +206,7 @@ export default function NewQuotation() {
   const [terms, setTerms] = useState(MANSA_TERMS);
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
   const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
+  const [tab, setTab] = useState<'client' | 'items' | 'terms' | 'design'>('client');
   const [clientPickerOpen, setClientPickerOpen] = useState(false);
   const phoneContacts = usePhoneContacts();
   const { data: myCustomers } = useSupabaseQuery('customers', {
@@ -1174,31 +1175,37 @@ export default function NewQuotation() {
         <View className="border-b border-gray-100 px-4 py-2.5">
           <Text className="text-[13px] font-bold text-gray-900">Preview</Text>
         </View>
-        {createElement('iframe', { srcDoc: liveHtml, title: 'Quotation preview', style: { border: 0, width: '100%', height: wide ? 'calc(100vh - 140px)' : 1150, backgroundColor: '#FFFFFF' } })}
+        {createElement('iframe', { srcDoc: liveHtml, title: 'Quotation preview', style: { border: 0, width: '100%', height: wide ? 'calc(100vh - 152px)' : 1150, backgroundColor: '#FFFFFF' } })}
       </View>
     ) : null;
 
   return (
     <>
     <ScrollView className={wide ? 'flex-1 bg-gray-50 px-8 pt-4' : 'flex-1 bg-gray-50 px-6 pt-4'} scrollEnabled={!wide} contentContainerStyle={{ paddingBottom: wide ? 0 : 100 }}>
-      <Text className="mb-3 text-xl font-bold text-gray-900">Generate Quotation</Text>
+      {wide ? null : <Text className="mb-3 text-xl font-bold text-gray-900">Generate Quotation</Text>}
 
       {wide ? (
         // Wide web: two screens side by side - the entry form on the left, the quotation as it will print on the right (it stays in view
         // while the form scrolls).
-        <View className="flex-row items-start" style={{ gap: 24, height: 'calc(100vh - 100px)' as never }}>
-          <ScrollView style={{ flex: 1, minWidth: 0, height: '100%' as never }} contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator>
-            {businessSection}
-            <View className="rounded-2xl border border-gray-200 bg-white p-4">
-              {clientSection}
-              {quoteSection}
-              {itemsSection}
-              {termsSection}
-              {customizeSection}
-              {saveTemplateSection}
-              {generateButton}
+        <View className="flex-row items-start" style={{ gap: 20, height: 'calc(100vh - 100px)' as never }}>
+          <View style={{ flex: 1, minWidth: 0, height: '100%' as never }}>
+            <View className="mb-2 flex-row" style={{ gap: 6 }}>
+              {([['client', 'Client'], ['items', 'Items'], ['terms', 'Terms'], ['design', 'Design']] as const).map(([k, label]) => (
+                <Pressable key={k} onPress={() => setTab(k)} className="rounded-lg border px-4 py-1.5" style={{ borderColor: tab === k ? '#2563EB' : '#D1D5DB', backgroundColor: tab === k ? '#EFF6FF' : '#FFFFFF' }}>
+                  <Text className="text-[13px] font-semibold" style={{ color: tab === k ? '#1D4ED8' : '#374151' }}>{label}</Text>
+                </Pressable>
+              ))}
             </View>
-          </ScrollView>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 8 }}>
+              <View className="rounded-2xl border border-gray-200 bg-white p-3">
+                {tab === 'client' ? <>{businessSection}{clientSection}{quoteSection}</> : null}
+                {tab === 'items' ? itemsSection : null}
+                {tab === 'terms' ? termsSection : null}
+                {tab === 'design' ? <>{customizeSection}{saveTemplateSection}</> : null}
+              </View>
+            </ScrollView>
+            <View className="pt-2">{generateButton}</View>
+          </View>
           <View style={{ flex: 1, minWidth: 0 }}>{previewPanel}</View>
         </View>
       ) : (
