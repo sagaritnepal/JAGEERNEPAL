@@ -950,12 +950,15 @@ function CellButton({
   tone,
   onPress,
   disabled,
+  small,
 }: {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   tone: 'green' | 'amber' | 'amberSolid' | 'red';
   onPress: () => void;
   disabled?: boolean;
+  /** The size of the table's Assign pill (20 high), for stacking under it. */
+  small?: boolean;
 }) {
   const t = {
     green: { bg: '#166534', fg: '#FFFFFF', border: '#166534' },
@@ -970,10 +973,10 @@ function CellButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       className="flex-row items-center rounded-full disabled:opacity-50"
-      style={{ height: 26, paddingHorizontal: 10, gap: 4, backgroundColor: t.bg, borderWidth: 1, borderColor: t.border }}
+      style={{ height: small ? 22 : 26, paddingHorizontal: small ? 8 : 10, gap: 4, backgroundColor: t.bg, borderWidth: 1, borderColor: t.border, ...(small ? { alignSelf: 'flex-start', minWidth: 0, maxWidth: '100%' } : null) }}
     >
-      <Ionicons name={icon} size={13} color={t.fg} />
-      <Text className="text-[11px] font-bold" style={{ color: t.fg }} numberOfLines={1}>
+      <Ionicons name={icon} size={small ? 11 : 13} color={t.fg} />
+      <Text className={small ? 'text-[10.5px] font-bold' : 'text-[11px] font-bold'} style={{ color: t.fg, flexShrink: 1 }} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -991,11 +994,6 @@ function ProgressCell({
   chip,
   overdue,
   paid,
-  startLabel,
-  onStart,
-  starting,
-  techName,
-  busy,
 }: {
   r: ServiceRequest;
   times: JobTimes | undefined;
@@ -1003,11 +1001,6 @@ function ProgressCell({
   chip: { label: string; color: string; bg: string };
   overdue: boolean;
   paid: { label: string; color: string; bg: string } | null;
-  startLabel: string | null;
-  onStart: () => void;
-  starting: boolean;
-  techName: string;
-  busy: boolean;
 }) {
   const ownerHold = useContext(OwnerHoldContext);
   const onHold = r.hold_status === 'on_hold';
@@ -1032,11 +1025,6 @@ function ProgressCell({
     big = { icon: 'hourglass-outline', text: `Not started ${formatDurationBetween(r.created_at, at)}`, color: overdue ? '#B91C1C' : '#374151' };
     small = `Added ${stampOf(r.created_at)}`;
   }
-
-  const canHold = !!ownerHold?.canHold(r);
-  const canResume = !!ownerHold?.canResume(r);
-  const canTakeBack = !!ownerHold?.canTakeBack(r);
-  const holding = ownerHold?.busyId === r.id;
 
   return (
     <View style={{ gap: 5 }}>
@@ -1070,14 +1058,6 @@ function ProgressCell({
         </View>
       )}
 
-      {(!!startLabel || canHold || canResume || canTakeBack) && (
-        <View className="flex-row flex-wrap" style={{ gap: 6, marginTop: 1 }}>
-          {!!startLabel && <CellButton label={starting ? 'Starting…' : startLabel} icon="play-circle-outline" tone="green" onPress={onStart} disabled={busy || starting} />}
-          {canHold && <CellButton label="Hold" icon="pause-circle-outline" tone="amber" onPress={() => ownerHold!.openHold(r)} disabled={busy || holding} />}
-          {canTakeBack && <CellButton label="Take back" icon="arrow-undo-outline" tone="red" onPress={() => ownerHold!.takeBack(r, techName)} disabled={busy || holding} />}
-          {canResume && <CellButton label={holding ? 'Resuming…' : 'Resume'} icon="play-circle" tone="amberSolid" onPress={() => ownerHold!.resume(r)} disabled={busy || holding} />}
-        </View>
-      )}
     </View>
   );
 }
@@ -1474,6 +1454,7 @@ function JobCompactRow({
 }) {
   useCalendarMode(); // draws the date again when the AD / BS toggle changes
   const startFor = useContext(StartForThemContext);
+  const ownerHold = useContext(OwnerHoldContext);
   const startable = !!startFor?.canStart(r);
   const open = () => router.push(`/(reseller)/request/${r.id}` as any);
   const chip = r.status === 'in_progress' ? { label: 'Working on it', color: '#166534', bg: '#DCFCE7' } : statusChip(r);
@@ -1619,17 +1600,12 @@ function JobCompactRow({
           chip={chip}
           overdue={overdue}
           paid={pay.label !== 'Unpaid' ? pay : null}
-          startLabel={startable && r.technician_id ? 'Start for them' : null}
-          onStart={() => startFor!.start(r, technicianName(r.technician_id!))}
-          starting={startFor?.startingId === r.id}
-          techName={r.technician_id ? technicianName(r.technician_id) : 'They'}
-          busy={busy}
         />
       </View>
 
       {/* Same height and shape as the status card beside it, so the row reads as one family of cards
           instead of a tiny chip next to an oversized button. */}
-      <View style={{ width: widthOf(tier, 'assign', true), flexShrink: 0 }}>
+      <View style={{ width: widthOf(tier, 'assign', true), flexShrink: 0, gap: 4 }}>
         <Pressable
           onPress={mainPress}
           disabled={busy}
@@ -1642,6 +1618,13 @@ function JobCompactRow({
             {mainLabel}
           </Text>
         </Pressable>
+        {/* The owner's other next steps for this job, under the main one. */}
+        {startable && !!r.technician_id && (
+          <CellButton small label={startFor?.startingId === r.id ? 'Starting…' : 'Start for them'} icon="play-circle-outline" tone="green" onPress={() => startFor!.start(r, technicianName(r.technician_id!))} disabled={busy || startFor?.startingId === r.id} />
+        )}
+        {!!ownerHold?.canHold(r) && <CellButton small label="Hold" icon="pause-circle-outline" tone="amber" onPress={() => ownerHold.openHold(r)} disabled={busy || ownerHold.busyId === r.id} />}
+        {!!ownerHold?.canTakeBack(r) && !!r.technician_id && <CellButton small label="Take back" icon="arrow-undo-outline" tone="red" onPress={() => ownerHold.takeBack(r, technicianName(r.technician_id!))} disabled={busy || ownerHold.busyId === r.id} />}
+        {!!ownerHold?.canResume(r) && <CellButton small label={ownerHold.busyId === r.id ? 'Resuming…' : 'Resume'} icon="play-circle" tone="amberSolid" onPress={() => ownerHold.resume(r)} disabled={busy || ownerHold.busyId === r.id} />}
       </View>
 
       <View className="flex-row items-center justify-end" style={{ gap: 4, width: widthOf(tier, 'actions', true), flexShrink: 0 }}>

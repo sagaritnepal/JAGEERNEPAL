@@ -29,9 +29,9 @@ export const TIER_COLUMNS: Record<Tier, ColKey[]> = {
  * the next is the same all along the table. Job, Customer and Address are the only ones that give
  * a little width back when the table is narrower than the sum. */
 export const TIER_WIDTH: Record<Tier, Partial<Record<ColKey, number>>> = {
-  full: { sn: 40, token: 112, when: 84, job: 240, customer: 210, where: 170, amount: 136, tech: 144, status: 228, actions: 244 },
-  compact: { sn: 40, token: 106, when: 84, job: 220, customer: 230, amount: 132, tech: 128, status: 212, actions: 236 },
-  tight: { sn: 40, token: 100, when: 78, job: 210, customer: 220, amount: 128, status: 190, actions: 228 },
+  full: { sn: 40, token: 112, when: 84, job: 220, customer: 210, where: 170, amount: 136, tech: 144, status: 228, actions: 244 },
+  compact: { sn: 40, token: 106, when: 84, job: 200, customer: 230, amount: 132, tech: 128, status: 212, actions: 236 },
+  tight: { sn: 40, token: 100, when: 78, job: 190, customer: 220, amount: 128, status: 190, actions: 228 },
 };
 /** The columns that may shrink a little to fit; every other one keeps its width. */
 const SHRINKS: ColKey[] = ['job', 'customer', 'where'];
@@ -39,7 +39,7 @@ export const TIER_GAP: Record<Tier, number> = { full: 12, compact: 10, tight: 8 
 
 /** The My Jobs table gives the Assign button a column of its own, in front of Actions. The room for
  * it (and the gap that comes with it) is taken from Actions, so the table is as wide as before. */
-export const ASSIGN_WIDTH: Record<Tier, number> = { full: 100, compact: 98, tight: 94 };
+export const ASSIGN_WIDTH: Record<Tier, number> = { full: 120, compact: 118, tight: 114 };
 export function columnsOf(tier: Tier, splitAssign?: boolean): ColKey[] {
   const keys = TIER_COLUMNS[tier];
   return splitAssign ? keys.flatMap((key): ColKey[] => (key === 'actions' ? ['assign', 'actions'] : [key])) : keys;
@@ -70,7 +70,7 @@ export const HEAD_LABEL: Record<ColKey, string> = {
   amount: 'Amount',
   tech: 'Technician',
   status: 'Progress',
-  assign: 'Assign',
+  assign: 'Next step',
   actions: 'Actions',
 };
 
