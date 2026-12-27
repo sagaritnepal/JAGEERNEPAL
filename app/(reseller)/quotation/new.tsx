@@ -1348,7 +1348,6 @@ export default function NewQuotation() {
   const lbl = 'mb-0.5 text-[10px] font-semibold uppercase text-gray-500';
   const pin = 'text-[12px]';
   const pinStyle = { borderBottomWidth: 1, borderBottomColor: '#CBD5E1', borderStyle: 'dashed', paddingVertical: 2, paddingHorizontal: 2, outlineStyle: 'none' } as unknown as import('react-native').TextStyle;
-  const logoUrl = profile?.business_logo_path ? supabase.storage.from('business-assets').getPublicUrl(profile.business_logo_path).data.publicUrl : null;
   // The sheet's columns, as the printed table has them: key, share of the width, heading.
   const paperCols: [string, number, string][] = [
     ['item', 0.6, cz.colItem],
@@ -1376,34 +1375,19 @@ export default function NewQuotation() {
       {/* The form is drawn like the quotation itself: heading, quote no. and date, the table with the client row, the items and
           the totals block, then the signature - fill it in on the sheet. */}
       <View style={{ borderWidth: 1, borderColor: '#D1D5DB', backgroundColor: '#FFFFFF', padding: 14, borderRadius: 4 }}>
-        <View className="mb-2 flex-row items-start justify-between">
-          <View style={{ width: 56, height: 40, justifyContent: 'center' }}>
-            {cz.showLogo && logoUrl ? <Image source={{ uri: logoUrl }} style={{ width: 56, height: 40 }} resizeMode="contain" /> : null}
+        <View className="mb-2 flex-row" style={{ gap: 8 }}>
+          <View style={{ flex: 2 }}>
+            <Text className={lbl}>Subject</Text>
+            <TextInput value={subject} onChangeText={setSubject} placeholder="e.g. 4MP CCTV System Installation" className={sm} />
           </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>REG. NO: {(cz.reg || profile?.business_reg_no || '').trim()}</Text>
-            <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>VAT NO: {(cz.vat || profile?.business_vat_no || '').trim()}</Text>
+          <View style={{ flex: 1.2 }}>
+            <Text className={lbl}>Date</Text>
+            <DateField value={date} onChange={setDate} />
           </View>
-        </View>
-        <Text className="text-center text-[22px] font-extrabold" style={{ color: cz.accent, textDecorationLine: 'underline', fontFamily: cz.font }} numberOfLines={1}>
-          {(cz.companyName || businessName || 'Your company').toUpperCase()}
-        </Text>
-        <Text className="mb-2 text-center text-[11px] font-bold" style={{ textTransform: 'none' }}>
-          {[cz.address || profile?.business_address, cz.contact || (profile?.business_phone ? `Contact No.: ${profile.business_phone}` : '')].filter(Boolean).join('  |  ')}
-        </Text>
-        <View className="mb-1 flex-row items-end justify-between" style={{ gap: 12 }}>
-          <View className="flex-row items-end" style={{ flex: 1 }}>
-            <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.quoteLabel} </Text>
-            <TextInput value={quoteNo} onChangeText={(v) => { setQuoteNo(v); setQuoteNoTouched(true); }} className={pin} style={{ flex: 1, ...pinStyle }} />
+          <View style={{ flex: 1.3 }}>
+            <Text className={lbl}>Quote no.</Text>
+            <TextInput value={quoteNo} onChangeText={(v) => { setQuoteNo(v); setQuoteNoTouched(true); }} className={sm} />
           </View>
-          <View className="flex-row items-end" style={{ width: 210 }}>
-            <Text className="mr-1 text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.dateLabel}</Text>
-            <View style={{ flex: 1 }}><DateField value={date} onChange={setDate} /></View>
-          </View>
-        </View>
-        <View className="mb-2 flex-row items-end justify-center">
-          <Text className="text-[15px] font-extrabold" style={{ textDecorationLine: 'underline', textTransform: 'none' }}>{cz.heading.trim() ? '' : 'Quotation for '}</Text>
-          <TextInput value={cz.heading.trim() ? cz.heading : subject} onChangeText={cz.heading.trim() ? (v) => setC('heading', v) : setSubject} placeholder="subject, e.g. 4MP CCTV System" className={pin} style={{ minWidth: 200, textAlign: 'center', fontWeight: '800', ...pinStyle }} />
         </View>
 
         <View style={{ borderWidth: 1, borderColor: cz.accent }}>
@@ -1512,15 +1496,15 @@ export default function NewQuotation() {
           </View>
         </View>
 
-        <Text className="mt-3 text-[11px] italic text-gray-400" style={{ textTransform: 'none' }}>Terms & Conditions: change them under Edit design.</Text>
-        <View className="mt-3" style={{ gap: 2 }}>
-          <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.thanks}</Text>
-          <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.behalf || 'On Behalf of ' + businessName + ','}</Text>
-          <View className="mt-2 flex-row items-end" style={{ gap: 8 }}>
-            <TextInput value={salespersonName} onChangeText={setSalespersonName} placeholder="Signed by" className="text-[12px] font-bold" style={{ width: 180, ...pinStyle }} />
-            <TextInput value={salespersonPhone} onChangeText={setSalespersonPhone} placeholder="Phone" keyboardType="phone-pad" className="text-[12px]" style={{ width: 130, ...pinStyle }} />
+        <View className="mt-2 flex-row" style={{ gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Text className={lbl}>Salesperson</Text>
+            <TextInput value={salespersonName} onChangeText={setSalespersonName} className={sm} />
           </View>
-          <Text className="text-[11px] font-bold" style={{ textTransform: 'none' }}>{cz.signTitle}</Text>
+          <View style={{ flex: 1 }}>
+            <Text className={lbl}>Phone</Text>
+            <TextInput value={salespersonPhone} onChangeText={setSalespersonPhone} keyboardType="phone-pad" className={sm} />
+          </View>
         </View>
       </View>
     </View>
