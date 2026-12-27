@@ -1181,8 +1181,15 @@ export default function NewQuotation() {
     <View>
       {!hasBusinessInfo || editingBusiness ? businessSection : null}
       <View className="mb-3 rounded-xl border border-gray-200 bg-gray-50 p-2.5">
-        <Text className="mb-1.5 text-[10px] font-semibold uppercase text-gray-500">Templates - pick the quotation format</Text>
+        <View className="mb-1.5 flex-row items-center justify-between">
+          <Text className="text-[10px] font-semibold uppercase text-gray-500">Templates - pick the quotation format</Text>
+          <Pressable onPress={() => { setOpenPanel(openPanel === 'design' ? null : 'design'); setCustomizeOpen(true); }} className="flex-row items-center rounded-md border px-2.5 py-1" style={{ borderColor: openPanel === 'design' ? '#2563EB' : '#D1D5DB', backgroundColor: openPanel === 'design' ? '#EFF6FF' : '#FFFFFF' }}>
+            <Ionicons name="create-outline" size={13} color={openPanel === 'design' ? '#1D4ED8' : '#374151'} />
+            <Text className="ml-1 text-[12px] font-semibold" style={{ color: openPanel === 'design' ? '#1D4ED8' : '#374151' }}>{openPanel === 'design' ? 'Close edit' : 'Edit template'}</Text>
+          </Pressable>
+        </View>
         {templateChips}
+        {openPanel === 'design' ? <View className="rounded-lg bg-white p-2">{customizeSection}{saveTemplateSection}</View> : null}
       </View>
       <View className="mb-2 flex-row" style={{ gap: 8 }}>
         <View style={{ flex: 1 }}>
@@ -1250,7 +1257,7 @@ export default function NewQuotation() {
       ))}
       <View className="mb-2 mt-1 flex-row items-center justify-between">
         <View className="flex-row" style={{ gap: 6 }}>
-          {([['terms', 'Terms & template'], ['design', 'Design']] as const).map(([k, label]) => (
+          {([['terms', 'Terms & conditions']] as const).map(([k, label]) => (
             <Pressable key={k} onPress={() => setOpenPanel(openPanel === k ? null : k)} className="flex-row items-center rounded-md border px-2.5 py-1" style={{ borderColor: openPanel === k ? '#2563EB' : '#D1D5DB', backgroundColor: openPanel === k ? '#EFF6FF' : '#FFFFFF' }}>
               <Text className="text-[12px] font-semibold" style={{ color: openPanel === k ? '#1D4ED8' : '#374151' }}>{label}</Text>
               <Ionicons name={openPanel === k ? 'chevron-up' : 'chevron-down'} size={12} color="#6B7280" style={{ marginLeft: 4 }} />
@@ -1260,7 +1267,6 @@ export default function NewQuotation() {
         <Text className="text-[15px] font-extrabold text-gray-900">Total NPR {total.toLocaleString()}</Text>
       </View>
       {openPanel === 'terms' ? termsSection : null}
-      {openPanel === 'design' ? <>{customizeSection}{saveTemplateSection}</> : null}
     </View>
   );
 
