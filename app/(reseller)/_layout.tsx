@@ -51,6 +51,7 @@ const REPORT_FAMILY: WebNavItem[] = [
   { href: '/(reseller)/to-receive', label: 'Receivable Report', icon: 'people' },
   { href: '/(reseller)/to-give', label: 'Payable Report', icon: 'storefront' },
   { href: '/(reseller)/ageing-report', label: 'Ageing Report', icon: 'time' },
+  { href: '/(reseller)/vat-report', label: 'VAT Report', icon: 'receipt' },
 ];
 
 const NAV_ITEMS: WebNavItem[] = [
@@ -233,6 +234,7 @@ export default function ResellerLayout() {
         <Tabs.Screen name="party-report" options={{ href: null, title: 'Ledger' }} />
         <Tabs.Screen name="to-receive" options={{ href: null, title: 'Receivable Report' }} />
         <Tabs.Screen name="ageing-report" options={{ href: null, title: 'Ageing Report' }} />
+        <Tabs.Screen name="vat-report" options={{ href: null, title: 'VAT Report' }} />
         <Tabs.Screen name="to-give" options={{ href: null, title: 'Payable Report' }} />
         <Tabs.Screen name="bank-accounts" options={{ href: null, title: 'Bank Accounts' }} />
         <Tabs.Screen name="bank-balances" options={{ href: null, title: 'Available Balance' }} />

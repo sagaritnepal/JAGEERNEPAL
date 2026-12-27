@@ -26,7 +26,7 @@ export const ROLE_ROUTES: Record<UserRole, string[]> = {
     'bank-accounts', 'bank-balances', 'checkout', 'company', 'customers', 'dashboard', 'daybook', 'edit-request',
     'employees', 'expense-report', 'finance', 'import-statement', 'inventory', 'new-request', 'notifications', 'paid', 'profile',
     'purchase-report', 'quick-payment', 'quotation/new', 'received', 'report', 'request-details', 'requests', 'requests/board', 'rewards',
-    'sales-report', 'shop', 'to-give', 'to-receive', 'ageing-report',
+    'sales-report', 'shop', 'to-give', 'to-receive', 'ageing-report', 'vat-report',
     'transactions', 'wholesale',
   ],
   technician: [
