@@ -214,7 +214,6 @@ export default function NewQuotation() {
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
   const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
   const [designer, setDesigner] = useState(false);
-  const [openPanel, setOpenPanel] = useState<'terms' | 'design' | null>(null);
   const [clientPickerOpen, setClientPickerOpen] = useState(false);
   const phoneContacts = usePhoneContacts();
   const { data: myCustomers } = useSupabaseQuery('customers', {
@@ -1285,6 +1284,7 @@ export default function NewQuotation() {
         ))}
       </View>
       {template === 'mansa' ? customizeSection : <Text className="mb-3 text-xs text-gray-500">The Standard layout has no words or colours to change. Switch to the Mansa layout to design it, or only save it with its terms.</Text>}
+      {termsSection}
       {saveTemplateSection}
     </View>
   );
@@ -1346,7 +1346,6 @@ export default function NewQuotation() {
       </View>
       <View className="mb-1 flex-row items-center justify-between">
         <Text className={lbl}>Items</Text>
-        <Pressable onPress={addRow}><Text className="text-[12px] font-semibold text-blue-600">+ Add item</Text></Pressable>
       </View>
       <View className="mb-1 flex-row" style={{ gap: 4 }}>
         {[['', 30], ['Subject', 2], ['Description (model / spec)', 1.8], ['Unit', 0.7], ['MRP', 0.8], ['Disc.', 0.7], ['Rate', 0.8], ['Qty', 0.5], ['Amount', 0.9], ['', 18]].map(([h, w], i) => (
@@ -1370,17 +1369,12 @@ export default function NewQuotation() {
         </View>
       ))}
       <View className="mb-2 mt-1 flex-row items-center justify-between">
-        <View className="flex-row" style={{ gap: 6 }}>
-          {([['terms', 'Terms & conditions']] as const).map(([k, label]) => (
-            <Pressable key={k} onPress={() => setOpenPanel(openPanel === k ? null : k)} className="flex-row items-center rounded-md border px-2.5 py-1" style={{ borderColor: openPanel === k ? '#2563EB' : '#D1D5DB', backgroundColor: openPanel === k ? '#EFF6FF' : '#FFFFFF' }}>
-              <Text className="text-[12px] font-semibold" style={{ color: openPanel === k ? '#1D4ED8' : '#374151' }}>{label}</Text>
-              <Ionicons name={openPanel === k ? 'chevron-up' : 'chevron-down'} size={12} color="#6B7280" style={{ marginLeft: 4 }} />
-            </Pressable>
-          ))}
-        </View>
+        <Pressable onPress={addRow} className="flex-row items-center rounded-md border border-blue-600 bg-blue-50 px-3 py-1.5">
+          <Ionicons name="add" size={14} color="#2563EB" />
+          <Text className="ml-1 text-[12px] font-semibold text-blue-600">Add item</Text>
+        </Pressable>
         <Text className="text-[15px] font-extrabold text-gray-900">Total NPR {total.toLocaleString()}</Text>
       </View>
-      {openPanel === 'terms' ? termsSection : null}
     </View>
   );
 
