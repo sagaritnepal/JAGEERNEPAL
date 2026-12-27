@@ -182,21 +182,21 @@ export function VatReportScreen({ basePath }: { basePath: string }) {
   );
   const columns: BookColumn<VatRow>[] = layout.full
     ? [
-        { key: 'sn', label: 'SN', width: 48, render: (_r, i) => <Text className="text-[12.5px] text-gray-500">{i + 1}</Text> },
-        { key: 'date', label: 'Date (Miti)', width: 130, render: (r) => cell(toBsHistoryLabel(r.day)) },
-        { key: 'bill', label: 'Invoice No.', width: 100, render: (r) => cell(r.billNo, true) },
-        { key: 'party', label: `${otherWord} Name`, render: (r) => <Text className="text-[13px] font-medium text-gray-900" numberOfLines={1}>{highlightText(r.party, search)}</Text> },
+        { key: 'sn', label: 'SN', width: 40, render: (_r, i) => <Text className="text-[12.5px] text-gray-500">{i + 1}</Text> },
+        { key: 'date', label: 'Date (Miti)', width: 112, render: (r) => cell(toBsHistoryLabel(r.day)) },
+        { key: 'bill', label: 'Invoice No.', width: 84, render: (r) => cell(r.billNo, true) },
+        { key: 'party', label: `${otherWord} Name`, width: 170, render: (r) => <Text className="text-[13px] font-medium text-gray-900" numberOfLines={1}>{highlightText(r.party, search)}</Text> },
         {
           key: 'pan',
           label: `${otherWord} PAN`,
-          width: 120,
+          width: 96,
           render: (r) => (r.pan ? cell(r.pan) : r.vat > 0 ? <Text className="text-[11.5px] font-bold" style={{ color: '#B45309' }} numberOfLines={1}>No PAN</Text> : cell('')),
         },
-        { key: 'items', label: 'Goods / Services', width: 200, render: (r) => cell(r.items) },
-        { key: 'total', label: 'Total', width: 110, align: 'right', render: (r) => figure(r.total) },
-        { key: 'non', label: 'Non-taxable', width: 110, align: 'right', render: (r) => figure(r.nonTaxable, '#6B7280') },
-        { key: 'taxable', label: 'Taxable', width: 110, align: 'right', render: (r) => figure(r.taxable) },
-        { key: 'vat', label: 'VAT', width: 100, align: 'right', render: (r) => figure(r.vat, '#1D4ED8') },
+        { key: 'items', label: 'Goods / Services', render: (r) => cell(r.items) },
+        { key: 'total', label: 'Total', width: 92, align: 'right', render: (r) => figure(r.total) },
+        { key: 'non', label: 'Non-taxable', width: 96, align: 'right', render: (r) => figure(r.nonTaxable, '#6B7280') },
+        { key: 'taxable', label: 'Taxable', width: 92, align: 'right', render: (r) => figure(r.taxable) },
+        { key: 'vat', label: 'VAT', width: 80, align: 'right', render: (r) => figure(r.vat, '#1D4ED8') },
       ]
     : [
         {
