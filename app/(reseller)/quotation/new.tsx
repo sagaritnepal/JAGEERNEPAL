@@ -47,6 +47,12 @@ type QuoteTemplate = 'mansa' | 'standard';
 
 // Every printed word of the Mansa quotation can be changed for one quote. A blank text falls back to what the company profile or
 // the form already says (company name, address, phone, REG / VAT, the signature name and the "On Behalf of" line).
+// The table designs the template editor offers.
+const TABLE_DESIGNS: [string, string][] = [
+  ['grid', 'Boxed'], ['rows', 'Lines only'], ['frame', 'Frame'], ['zebra', 'Striped'],
+  ['modern', 'Modern header'], ['minimal', 'Minimal'], ['double', 'Double border'], ['dotted', 'Dotted'],
+];
+
 const MANSA_DEFAULTS = {
   showLogo: true, showMrp: true, showDiscount: true,
   font: 'Calibri', accent: '#000000', headerFill: '', tableStyle: 'grid',
@@ -389,12 +395,30 @@ export default function NewQuotation() {
   function buildMansaHtml(logoDataUri: string | null): string {
     const bs = adStringToBsOrToday(date);
     const bsDate = `${bs.year}-${String(bs.month + 1).padStart(2, '0')}-${String(bs.date).padStart(2, '0')}`;
-    // The table design: every cell boxed, horizontal lines only, a frame with no inner lines, or boxed with shaded alternate rows.
-    const edge = `1px solid ${cz.accent}`;
+    // The table design (see TABLE_DESIGNS): how the cells are ruled, how the heading row looks and whether rows are shaded.
+    const A = cz.accent;
+    const edge = `1px solid ${A}`;
+    const grey = '1px solid #D1D5DB';
+    const ts = cz.tableStyle;
     const borders =
-      cz.tableStyle === 'rows' ? `border:0;border-top:${edge};border-bottom:${edge};`
-      : cz.tableStyle === 'frame' ? 'border:0;'
+      ts === 'rows' ? `border:0;border-top:${edge};border-bottom:${edge};`
+      : ts === 'frame' ? 'border:0;'
+      : ts === 'modern' ? `border:0;border-bottom:${grey};`
+      : ts === 'minimal' ? 'border:0;border-bottom:1px solid #E5E7EB;'
+      : ts === 'dotted' ? `border:1px dotted ${A};`
       : `border:${edge};`;
+    const tableCss =
+      ts === 'frame' ? `border:${edge};`
+      : ts === 'double' ? `border:4px double ${A};`
+      : ts === 'modern' ? `border:${grey};`
+      : '';
+    const fill = cz.headerFill && ts !== 'modern' ? `background:${cz.headerFill};` : '';
+    const thCss = fill + (
+      ts === 'frame' ? `border-bottom:${edge};`
+      : ts === 'modern' ? `background:${A};color:#fff;`
+      : ts === 'minimal' ? `border-bottom:2px solid ${A};`
+      : ts === 'double' ? `border-bottom:4px double ${A};`
+      : '');
     const cell = `${borders}padding:5px 6px;`;
     const money = (v: string) => (parseAmount(v) != null ? String(parseAmount(v)) : '');
     const companyName = (cz.companyName || businessName).trim();
@@ -425,7 +449,7 @@ export default function NewQuotation() {
         const description = [row.subject, row.model.trim() ? `Model: ${row.model.trim()}` : '', row.description].filter((t) => t && t.trim());
         const td = (k: string, html: string) =>
           !has(k) ? '' : `<td style="${cell}text-align:center;font-weight:bold;${k === 'item' ? "vertical-align:top;font-family:'Times New Roman',serif;" : ''}">${html}</td>`;
-        return `<tr${cz.tableStyle === 'zebra' && i % 2 === 1 ? ' style="background:#F3F4F6;"' : ''}>
+        return `<tr${(ts === 'zebra' || ts === 'minimal') && i % 2 === 1 ? ' style="background:#F3F4F6;"' : ''}>
           ${td('item', `${i + 1}.`)}
           <td style="${cell}text-align:center;">${row.photoUrl ? `<img src="${row.photoUrl}" style="max-width:110px;max-height:90px;object-fit:contain;" />` : ''}</td>
           ${td('desc', description.map((t) => escapeHtml(t).replace(/\n/g, '<br/>')).join('<br/>'))}
@@ -453,8 +477,8 @@ export default function NewQuotation() {
       body { font-family: ${cz.font}, Carlito, Arial, sans-serif; color: #000; margin: 0; padding: 0; }
       table { width: 100%; border-collapse: collapse; table-layout: fixed; }
       td, th { font-size: 13px; }
-      table { ${cz.tableStyle === 'frame' ? `border: 1px solid ${cz.accent};` : ''} }
-      th { ${borders}${cz.tableStyle === 'frame' ? `border-bottom:${edge};` : ''} padding: 5px 6px; text-align: left; font-weight: bold;${cz.headerFill ? ` background: ${cz.headerFill};` : ''} }
+      table { ${tableCss} }
+      th { ${borders}${thCss} padding: 5px 6px; text-align: left; font-weight: bold; }
     </style></head><body>
       <div style="display:flex;align-items:flex-start;justify-content:space-between;">
         <div>${cz.showLogo && logoDataUri ? `<img src="${logoDataUri}" style="height:92px;" />` : ''}</div>
@@ -1140,7 +1164,7 @@ export default function NewQuotation() {
               </View>
               <View className="flex-row flex-wrap items-center" style={{ gap: 6 }}>
                 <Text className="w-24 text-xs font-medium text-gray-600">Table design</Text>
-                {[['grid', 'Boxed'], ['rows', 'Lines only'], ['frame', 'Frame'], ['zebra', 'Striped']].map(([k, label]) => (
+                {TABLE_DESIGNS.map(([k, label]) => (
                   <Pressable key={k} onPress={() => setC('tableStyle', k)} className="rounded-lg border px-3 py-1.5" style={{ borderColor: cz.tableStyle === k ? '#2563EB' : '#D1D5DB', backgroundColor: cz.tableStyle === k ? '#EFF6FF' : '#FFFFFF' }}>
                     <Text className="text-[12.5px] font-semibold" style={{ color: cz.tableStyle === k ? '#1D4ED8' : '#374151' }}>{label}</Text>
                   </Pressable>
