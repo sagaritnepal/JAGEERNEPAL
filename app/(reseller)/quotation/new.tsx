@@ -1,6 +1,6 @@
 // app/(reseller)/quotation/new.tsx
 import { createElement, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, Image, Modal, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, Image, Platform, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -188,7 +188,6 @@ export default function NewQuotation() {
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
   const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
-  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
 
   // A phone browser is still Platform.OS === 'web', so the two-column layout
   // also needs the width the sidebar shell itself switches on.
@@ -523,6 +522,19 @@ export default function NewQuotation() {
     </body></html>`;
   }
 
+  // The page's own live preview (web): the quotation as it will print, redrawn a moment after each change.
+  const [liveHtml, setLiveHtml] = useState('');
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const t = setTimeout(() => {
+      const logo = profile?.business_logo_path ? supabase.storage.from('business-assets').getPublicUrl(profile.business_logo_path).data.publicUrl : null;
+      setLiveHtml(buildQuotationHtml(logo));
+    }, 350);
+    return () => clearTimeout(t);
+    // buildQuotationHtml reads these; it is not itself a stable value
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientName, clientAddress, subject, quoteNo, date, terms, items, template, cz, salespersonName, salespersonPhone, profile, total]);
+
   // Shows the quotation exactly as it will print, without saving anything: a window over the form on the web, the system's own
   // print preview on a phone.
   async function handlePreview() {
@@ -531,8 +543,7 @@ export default function NewQuotation() {
       logo = supabase.storage.from('business-assets').getPublicUrl(profile.business_logo_path).data.publicUrl;
     }
     const html = buildQuotationHtml(logo);
-    if (Platform.OS === 'web') setPreviewHtml(html);
-    else await Print.printAsync({ html });
+    await Print.printAsync({ html });
   }
 
   async function handleGenerate() {
@@ -957,9 +968,11 @@ export default function NewQuotation() {
 
   const generateButton = (
     <View style={{ gap: 8 }}>
-      <Pressable onPress={handlePreview} className="items-center rounded-lg border border-blue-600 bg-white py-3">
-        <Text className="text-base font-semibold text-blue-600">Preview</Text>
-      </Pressable>
+      {Platform.OS !== 'web' && (
+        <Pressable onPress={handlePreview} className="items-center rounded-lg border border-blue-600 bg-white py-3">
+          <Text className="text-base font-semibold text-blue-600">Preview</Text>
+        </Pressable>
+      )}
       <Pressable
         onPress={handleGenerate}
         disabled={generating}
@@ -970,31 +983,19 @@ export default function NewQuotation() {
     </View>
   );
 
-  const previewModal = (
-    <Modal visible={previewHtml != null} transparent animationType="fade" onRequestClose={() => setPreviewHtml(null)}>
-      <Pressable className="flex-1 items-center justify-center bg-black/50 p-4" onPress={() => setPreviewHtml(null)}>
-        <Pressable
-          onPress={() => {}}
-          className="overflow-hidden rounded-2xl bg-white"
-          style={{ width: '100%', maxWidth: 820, height: '94%' }}
-        >
-          <View className="flex-row items-center justify-between border-b border-gray-100 px-5 py-3">
-            <Text className="text-base font-bold text-gray-900">Preview</Text>
-            <Pressable onPress={() => setPreviewHtml(null)} hitSlop={8} accessibilityLabel="Close preview">
-              <Ionicons name="close" size={22} color="#374151" />
-            </Pressable>
-          </View>
-          {previewHtml != null && Platform.OS === 'web'
-            ? createElement('iframe', { srcDoc: previewHtml, title: 'Quotation preview', style: { flex: 1, border: 0, width: '100%', backgroundColor: '#FFFFFF' } })
-            : null}
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
+  // The preview sits in the page itself, under the items, and follows what is typed.
+  const previewPanel =
+    Platform.OS === 'web' ? (
+      <View className="mt-4 overflow-hidden rounded-2xl border border-gray-200 bg-white">
+        <View className="border-b border-gray-100 px-4 py-2.5">
+          <Text className="text-[13px] font-bold text-gray-900">Preview</Text>
+        </View>
+        {createElement('iframe', { srcDoc: liveHtml, title: 'Quotation preview', style: { border: 0, width: '100%', height: 1150, backgroundColor: '#FFFFFF' } })}
+      </View>
+    ) : null;
 
   return (
     <>
-    {previewModal}
     <ScrollView className={wide ? 'flex-1 bg-gray-50 px-8 pt-5' : 'flex-1 bg-gray-50 px-6 pt-4'} contentContainerStyle={{ paddingBottom: 100 }}>
       <Text className="mb-4 text-2xl font-bold text-gray-900">Generate Quotation</Text>
 
@@ -1015,6 +1016,7 @@ export default function NewQuotation() {
           <View className="rounded-2xl border border-gray-200 bg-white p-4" style={{ flex: 3, minWidth: 0 }}>
             {itemsSection}
             {generateButton}
+            {previewPanel}
           </View>
         </View>
       ) : (
@@ -1028,6 +1030,7 @@ export default function NewQuotation() {
 {customizeSection}
             {generateButton}
           </View>
+          {previewPanel}
         </>
       )}
 
