@@ -64,6 +64,7 @@ export function monthLabelOf(from: string, to: string, mode: CalendarMode): stri
 }
 
 function rangeLabel(from: string, to: string, mode: CalendarMode): string {
+  if (from === ALL_TIME_FROM && !to) return 'All Time';
   // A whole month reads as the month - "Aswin 2083" - not as its first and last day.
   const month = monthLabelOf(from, to, mode);
   if (month) return month;
@@ -86,139 +87,53 @@ function rangeLabel(from: string, to: string, mode: CalendarMode): string {
   return from ? `From ${shortLabel(from, mode)}` : `Until ${shortLabel(to, mode)}`;
 }
 
+const ALL_TIME_FROM = '2000-01-01';
+
+type ReadyRange = { key: string; label: string; sub?: string; from: string; to: string };
+
+/** The ready-made ranges every date filter offers - the same "Select Date" list AIBIZTECH has: Today, Yesterday, This Week,
+ * This Month, Last Month, This Year, This Fiscal Year (Shrawan to Asar), All Time. "This Year" is the BS year when the app is read
+ * in BS, else the Gregorian one; the fiscal year is always Shrawan to Asar. All Time has no end, so a bill dated ahead still shows. */
+export function readyRanges(today: string, mode: CalendarMode): ReadyRange[] {
+  const [y, m, d] = today.split('-').map(Number);
+  const weekStart = ymdOf(new Date(y, m - 1, d - new Date(y, m - 1, d).getDay()));
+  const month = monthRange(today, 0, mode);
+  const last = monthRange(today, -1, mode);
+  let year = { start: `${y}-01-01`, end: `${y}-12-31` };
+  let fiscal: { start: string; end: string; name: string } | null = null;
+  const bs = adStringToBs(today);
+  if (bs) {
+    try {
+      if (mode === 'bs') year = { start: bsToAdString(bs.year, 0, 1), end: bsToAdString(bs.year, 11, bsDaysInMonth(bs.year, 11)) };
+      const fy = bs.month >= 3 ? bs.year : bs.year - 1;
+      fiscal = {
+        start: bsToAdString(fy, 3, 1),
+        end: bsToAdString(fy + 1, 2, bsDaysInMonth(fy + 1, 2)),
+        name: `FY ${fy}/${String(fy + 1).slice(-2)}`,
+      };
+    } catch {
+      // outside the BS years the library knows - the Gregorian year stays, and there is no fiscal year
+    }
+  }
+  return [
+    { key: 'today', label: 'Today', from: today, to: today },
+    { key: 'yesterday', label: 'Yesterday', from: shiftDay(today, -1), to: shiftDay(today, -1) },
+    { key: 'week', label: 'This Week', from: weekStart, to: shiftDay(weekStart, 6) },
+    { key: 'month', label: 'This Month', from: month.start, to: month.end },
+    { key: 'lastMonth', label: 'Last Month', from: last.start, to: last.end },
+    { key: 'year', label: 'This Year', from: year.start, to: year.end },
+    ...(fiscal ? [{ key: 'fiscal', label: 'This Fiscal Year', sub: fiscal.name, from: fiscal.start, to: fiscal.end }] : []),
+    { key: 'all', label: 'All Time', from: ALL_TIME_FROM, to: '' },
+  ];
+}
+
 const POPUP_PRESETS = [
   { label: '7 days', days: 7 },
   { label: '14 days', days: 14 },
   { label: '30 days', days: 30 },
 ] as const;
 
-/** The Filter button, as a popup in the middle of the screen (the Statement's). It shows the range that is on (or just "Filter") and opens
- * a dialog with two ways in: one tap for "the last 7 / 14 / 30 days" (counting
- * today as the last day), which applies straight away, or From and To dates
- * chosen on the calendar, which apply when you press Apply. */
-function DateFilterPopup({ from, to, onApply, idleLabel = 'Filter' }: {
-  from: string;
-  to: string;
-  onApply: (from: string, to: string) => void;
-  /** What the button says while no range is on - a page with a default range can name it ("Today"). */
-  idleLabel?: string;
-}) {
-  const [mode] = useCalendarMode();
-  const [open, setOpen] = useState(false);
-  const [draftFrom, setDraftFrom] = useState(from);
-  const [draftTo, setDraftTo] = useState(to);
-  const active = !!from || !!to;
-  const today = localTodayIso();
-
-  const openDialog = () => {
-    setDraftFrom(from);
-    setDraftTo(to);
-    setOpen(true);
-  };
-  const applyRange = (f: string, t: string) => {
-    setOpen(false);
-    onApply(f, t);
-  };
-  const apply = () => {
-    // A From after the To is just the two the wrong way round.
-    if (draftFrom && draftTo && draftFrom > draftTo) applyRange(draftTo, draftFrom);
-    else applyRange(draftFrom, draftTo);
-  };
-
-  return (
-    <>
-      <View className="flex-row items-center" style={{ gap: 6 }}>
-        <Pressable
-          onPress={openDialog}
-          accessibilityLabel="Filter by date"
-          className="h-9 flex-row items-center rounded-lg border px-3"
-          style={{ gap: 6, borderColor: active ? '#2563EB' : '#D1D5DB', backgroundColor: active ? '#EFF6FF' : '#FFFFFF' }}
-        >
-          <Ionicons name="funnel-outline" size={14} color={active ? '#1D4ED8' : '#4B5563'} />
-          <Text className={`text-[13px] font-semibold ${active ? 'text-blue-700' : 'text-gray-700'}`} numberOfLines={1} style={{ maxWidth: 170 }}>
-            {active ? rangeLabel(from, to, mode) : idleLabel}
-          </Text>
-        </Pressable>
-        {active && (
-          <Pressable onPress={() => onApply('', '')} hitSlop={8} accessibilityLabel="Clear dates">
-            <Ionicons name="close-circle" size={18} color="#9CA3AF" />
-          </Pressable>
-        )}
-      </View>
-
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View className="flex-1 items-center justify-center bg-black/40 px-6">
-          <View className="w-full rounded-2xl bg-white" style={{ maxWidth: 420, padding: 24, boxShadow: '0 20px 50px rgba(16,24,40,0.25)' }}>
-            <View className="mb-4 flex-row items-center justify-between">
-              <Text className="text-lg font-extrabold text-gray-900">Filter by date</Text>
-              <Pressable onPress={() => setOpen(false)} hitSlop={8} accessibilityLabel="Close">
-                <Ionicons name="close" size={24} color="#374151" />
-              </Pressable>
-            </View>
-
-            <Text className="mb-2 text-xs font-semibold text-gray-500">Last</Text>
-            <View className="flex-row" style={{ gap: 8 }}>
-              {POPUP_PRESETS.map((p) => {
-                const start = shiftDay(today, -(p.days - 1));
-                const on = from === start && to === today;
-                return (
-                  <Pressable
-                    key={p.days}
-                    onPress={() => applyRange(start, today)}
-                    accessibilityLabel={`Last ${p.label}`}
-                    className="flex-1 items-center rounded-xl border py-2.5"
-                    style={{ borderColor: on ? '#2563EB' : '#D1D5DB', backgroundColor: on ? '#EFF6FF' : '#FFFFFF' }}
-                  >
-                    <Text className={`text-sm font-bold ${on ? 'text-blue-700' : 'text-gray-700'}`}>{p.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View className="my-5 flex-row items-center" style={{ gap: 10 }}>
-              <View className="h-px flex-1 bg-gray-200" />
-              <Text className="text-[11px] font-semibold capitalize tracking-wide text-gray-400">or pick dates</Text>
-              <View className="h-px flex-1 bg-gray-200" />
-            </View>
-
-            <Text className="mb-1 text-xs font-semibold text-gray-500">From</Text>
-            <DateField value={draftFrom} onChange={(v) => v && setDraftFrom(v)} />
-            <Text className="mb-1 mt-3 text-xs font-semibold text-gray-500">To</Text>
-            <DateField value={draftTo} onChange={(v) => v && setDraftTo(v)} />
-            <Text className="mt-2 text-[11px] text-gray-400">Leave one empty for no limit on that side.</Text>
-
-            <View className="mt-5 flex-row items-center" style={{ gap: 10 }}>
-              <Pressable
-                onPress={() => {
-                  setDraftFrom('');
-                  setDraftTo('');
-                }}
-                className="rounded-xl border border-gray-300 px-4 py-3"
-              >
-                <Text className="text-sm font-bold text-gray-600">Clear</Text>
-              </Pressable>
-              <View className="flex-1" />
-              <Pressable onPress={() => setOpen(false)} className="rounded-xl border border-gray-300 px-5 py-3">
-                <Text className="text-sm font-bold text-gray-600">Cancel</Text>
-              </Pressable>
-              <Pressable onPress={apply} accessibilityLabel="Apply dates" className="rounded-xl px-6 py-3" style={{ backgroundColor: '#1D4ED8' }}>
-                <Text className="text-sm font-bold text-white">Apply</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
-    </>
-  );
-}
-
-const PRESETS = [
-  { label: 'Last 7 days', days: 7 },
-  { label: 'Last 14 days', days: 14 },
-  { label: 'Last 30 days', days: 30 },
-] as const;
-
-const PANEL_WIDTH = 270;
+const PANEL_WIDTH = 290;
 /** The dropdown's button is always this wide - about what it was when it held a date ("Aswin 25"),
  * with room for "Yesterday" and a month's range ("Aswin 14 – 28"). A longer label is cut short
  * rather than making the button, and the arrows beside it, move. */
@@ -265,8 +180,9 @@ function DateFilterDropdown({ from, to, onApply, idleLabel = 'Filter', shortcuts
     else applyRange(draftFrom, draftTo);
   };
 
-  const presetStart = (days: number) => shiftDay(today, -(days - 1));
-  const matchesPreset = presets && PRESETS.some((p) => from === presetStart(p.days) && to === today);
+  const taken = new Set(shortcuts.map((x) => x.label.toLowerCase()));
+  const ready = presets ? readyRanges(today, mode).filter((r) => !taken.has(r.label.toLowerCase())) : [];
+  const matchesPreset = ready.some((r) => from === r.from && to === r.to);
   const matchesShortcut = shortcuts.some((x) => x.on);
   // Custom range is the one in use when the range on is none of the ready-made ones.
   const customOn = active && !matchesPreset && !matchesShortcut;
@@ -316,13 +232,9 @@ function DateFilterDropdown({ from, to, onApply, idleLabel = 'Filter', shortcuts
             x.onSelect();
           })
         )}
-        {presets &&
-          PRESETS.map((p) => {
-            const start = presetStart(p.days);
-            return option(String(p.days), p.label, from === start && to === today, () => applyRange(start, today));
-          })}
+        {ready.map((r) => option(r.key, r.sub ? `${r.label} (${r.sub})` : r.label, from === r.from && to === r.to, () => applyRange(r.from, r.to)))}
         <View className="border-t border-gray-100" />
-        {option('custom', 'Custom range', customOn, () => setCustom((c) => !c), custom ? 'chevron-up' : 'chevron-down')}
+        {option('custom', 'Custom Date', customOn, () => setCustom((c) => !c), custom ? 'chevron-up' : 'chevron-down')}
 
         {custom && (
           <View className="border-t border-gray-100 px-4 pb-4 pt-3">
@@ -353,23 +265,23 @@ function DateFilterDropdown({ from, to, onApply, idleLabel = 'Filter', shortcuts
   );
 }
 
-/** The date Filter button. By default it opens a popup (the Statement's); with `dropdown` the
- * choices hang from the button as a menu instead (the Day Book's), where the page can add its
- * own `shortcuts` (Today ...) at the top of it. */
-export function DateFilterButton({ dropdown, shortcuts, presets, ...rest }: {
+/** The date Filter button: the ready-made ranges (Today ... All Time) and a Custom Date hang from it as a menu; a page can add its
+ * own `shortcuts` (its resting view ...) at the top of it. */
+export function DateFilterButton(props: {
   from: string;
   to: string;
   onApply: (from: string, to: string) => void;
   /** What the button says while no range is on - a page with a default range can name it ("Today"). */
   idleLabel?: string;
-  /** Hang the choices from the button as a menu, instead of opening a popup. */
+  /** Kept so older callers still compile; the menu is always how it opens now. */
   dropdown?: boolean;
   /** Ranges only the page knows how to set (its resting day ...), listed first in the menu. */
   shortcuts?: { label: string; on: boolean; onSelect: () => void }[];
-  /** In the menu: whether the last 7 / 14 / 30 days are listed (they are by default). */
+  /** Whether the ready-made ranges are listed (they are by default). */
   presets?: boolean;
 }) {
-  return dropdown ? <DateFilterDropdown {...rest} shortcuts={shortcuts} presets={presets} /> : <DateFilterPopup {...rest} />;
+  const { dropdown: _dropdown, ...rest } = props;
+  return <DateFilterDropdown {...rest} />;
 }
 
 /** The arrow beside the date button: one day back, or one day forward. */
@@ -445,15 +357,11 @@ export function DateStepFilter({
       <DayStepButton direction="back" unit="month" disabled={!back} onPress={() => back && onChange(back.start, back.end)} />
       <DateFilterButton
         dropdown
-        presets={false}
         from={from}
         to={to}
         idleLabel={idleLabel}
         onApply={onChange}
-        shortcuts={[
-          ...shortcuts,
-          { label: 'This month', on: from === thisMonth.start && to === thisMonth.end, onSelect: () => onChange(thisMonth.start, thisMonth.end) },
-        ]}
+        shortcuts={shortcuts}
       />
       <DayStepButton direction="forward" unit="month" disabled={!forward} onPress={() => forward && onChange(forward.start, forward.end)} />
     </View>
