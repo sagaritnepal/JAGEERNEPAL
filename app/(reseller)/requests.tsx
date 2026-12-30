@@ -40,6 +40,7 @@ import {
   tierFor,
   type ColKey,
 } from '../../lib/components/requests/JobTable';
+import { JobProblem } from '../../lib/components/requests/JobProblem';
 import { useRequestsStageStore } from '../../lib/hooks/useRequestsStage';
 import type { BillingType, BusinessTransaction, JobCard, Order, Product, ServiceRequest } from '../../types/database.types';
 import { BillingTypeBadge, BillingTypePicker } from '../../lib/components/BillingType';
@@ -175,6 +176,8 @@ type JobRowData = {
   date?: string | null;
   /** Extra short lines under the name - a finished job's token, chalan, products and installation. */
   lines?: string[];
+  /** What the customer says is wrong, and the photos sent with it - the table's Description column. */
+  problem?: { text: string | null; photos: string[] };
   /** Customer's phone, under their name in the table. */
   customerPhone?: string | null;
   /** The technician's name; the table shows a dash when there is none. */
@@ -401,7 +404,7 @@ function JobRowView({ data, stage, wide }: { data: JobRowData; stage: Stage; wid
     const cell = { minWidth: 0 } as const;
     const has = (key: ColKey) => TIER_COLUMNS[tier].includes(key);
     const w = TIER_WIDTH[tier];
-    // One short line per cell - a long name or address is cut with an ellipsis, not wrapped.
+    // Short cells - a long name, address or description is cut with an ellipsis.
     return (
       <View
         className="flex-row items-center rounded-lg bg-white"
@@ -472,6 +475,8 @@ function JobRowView({ data, stage, wide }: { data: JobRowData; stage: Stage; wid
                 {line}
               </Text>
             ))}
+            {/* A narrower table has no Description column: the problem is under the job. */}
+            {!has('problem') && <JobProblem description={data.problem?.text} photoUrls={data.problem?.photos} lines={2} thumbs={2} />}
           </View>
         </Pressable>
 
@@ -484,12 +489,12 @@ function JobRowView({ data, stage, wide }: { data: JobRowData; stage: Stage; wid
               {data.customerPhone}
             </Text>
           )}
-          {/* A narrower table has no Address / Technician column: they are under the customer. */}
-          {!has('where') && !!data.place && (
-            <Text className="text-[11px] text-gray-600" numberOfLines={1}>
+          {!!data.place && (
+            <Text className="text-[11px] text-gray-600" numberOfLines={2}>
               {data.place}
             </Text>
           )}
+          {/* A narrower table has no Technician column: the name is under the customer. */}
           {!has('tech') && !!data.technician && (
             <Text className="text-[11px] text-gray-500" numberOfLines={1}>
               {`Technician: ${data.technician}`}
@@ -497,11 +502,9 @@ function JobRowView({ data, stage, wide }: { data: JobRowData; stage: Stage; wid
           )}
         </View>
 
-        {has('where') && (
-          <View style={{ width: w.where, flexShrink: 1, ...cell }}>
-            <Text className="text-[12px] text-gray-800" numberOfLines={1}>
-              {data.place ?? '—'}
-            </Text>
+        {has('problem') && (
+          <View style={{ width: w.problem, flexShrink: 1, ...cell }}>
+            <JobProblem description={data.problem?.text} photoUrls={data.problem?.photos} emptyText="—" />
           </View>
         )}
 
@@ -749,6 +752,7 @@ function RequestJobRow({
         title: item.issue_type,
         billingType: item.billing_type,
         who: customerName,
+        problem: { text: item.description, photos: item.photo_urls },
         customerPhone,
         technician: technicianProfile?.full_name ?? null,
         token: ticketLabel(item.ticket_no),

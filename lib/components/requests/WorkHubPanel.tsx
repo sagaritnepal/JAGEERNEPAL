@@ -45,6 +45,7 @@ import {
   type ColKey,
   type Tier,
 } from './JobTable';
+import { JobProblem } from './JobProblem';
 import { exportWorkPdf, exportWorkXlsx, type WorkRecordRow } from '../../utils/exportWorkRecord';
 import type { Profile, ServiceRequest } from '../../../types/database.types';
 import { BillingTypeBadge } from '../BillingType';
@@ -1422,9 +1423,8 @@ function JobRowCard({
 
 /** One job on one short row, so a whole page of work fits on the screen at once: what and who,
  * where and when, the technician, the amount, how far along it is, and the actions as buttons.
- * Every cell is one line, cut with an ellipsis when it is long. The columns (and the header over
- * them) come from JobTable.tsx; a narrower table folds Address and Technician under the customer
- * and the date under the job. */
+ * The address is under the customer. The columns (and the header over them) come from JobTable.tsx;
+ * a narrower table folds the Description under the job and the Technician under the customer. */
 function JobCompactRow({
   sn,
   request: r,
@@ -1463,8 +1463,6 @@ function JobCompactRow({
   const issue = splitIssue(r.issue_type);
   const overdue = isOverdue(r);
   const dateText = numericDateLabel(r.scheduled_date ?? entryDay(null, r.created_at));
-  // What the customer wrote when they asked for the job.
-  const customerRequest = r.description?.trim();
 
   // The one action that moves the job on, then Edit; a hold waiting on you comes first.
   const mainLabel = r.hold_status === 'requested' ? 'Review hold' : r.technician_id ? 'Reassign' : 'Assign work';
@@ -1529,11 +1527,8 @@ function JobCompactRow({
             {issue.title}
           </Text>
           <BillingTypeBadge type={r.billing_type} />
-          {!!customerRequest && (
-            <Text className="text-[11px] text-gray-600" numberOfLines={2}>
-              {customerRequest}
-            </Text>
-          )}
+          {/* A narrower table has no Description column: the problem is under the job. */}
+          {!has('problem') && <JobProblem description={r.description} photoUrls={r.photo_urls} lines={2} thumbs={2} />}
         </View>
       </View>
 
@@ -1548,12 +1543,10 @@ function JobCompactRow({
             </Text>
           </Pressable>
         )}
-        {/* A narrower table has no Address / Technician column: they are under the customer. */}
-        {!has('where') && !!address && (
-          <Text className="text-[11px] text-gray-600" numberOfLines={1}>
-            {address}
-          </Text>
-        )}
+        <Text className="text-[11px] text-gray-600" numberOfLines={2}>
+          {address ?? 'No address'}
+        </Text>
+        {/* A narrower table has no Technician column: the name is under the customer. */}
         {!has('tech') && (
           <Text className="text-[11px] text-gray-500" numberOfLines={1}>
             {r.technician_id ? `Technician: ${techText}` : techText}
@@ -1561,11 +1554,9 @@ function JobCompactRow({
         )}
       </View>
 
-      {has('where') && (
-        <View style={{ width: w.where, flexShrink: 1, ...cell }}>
-          <Text className="text-[12px] text-gray-800" numberOfLines={1}>
-            {address ?? 'No address'}
-          </Text>
+      {has('problem') && (
+        <View style={{ width: w.problem, flexShrink: 1, ...cell }}>
+          <JobProblem description={r.description} photoUrls={r.photo_urls} emptyText="—" />
         </View>
       )}
 

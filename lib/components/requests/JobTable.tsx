@@ -12,29 +12,29 @@ import { getErrorMessage, showAlert } from '../../utils/alert';
 // The table is only as wide as the window leaves it (the side panel takes 240px), so it comes in
 // three sizes, picked from the width it actually has (see tierFor):
 //   full     every column;
-//   compact  the Address goes under the customer;
+//   compact  the Description (the problem, with its photos) goes under the job;
 //   tight    the technician goes under the customer as well.
-// The Date is a column of its own at every size.
+// The Date is a column of its own at every size, and the address is always under the customer.
 // Below that it keeps the tight size and scrolls sideways (JobTableScroll) instead of squeezing.
 export type Tier = 'full' | 'compact' | 'tight';
-export type ColKey = 'sn' | 'token' | 'when' | 'job' | 'customer' | 'where' | 'amount' | 'tech' | 'status' | 'assign' | 'actions';
+export type ColKey = 'sn' | 'token' | 'when' | 'job' | 'customer' | 'problem' | 'amount' | 'tech' | 'status' | 'assign' | 'actions';
 
 export const TIER_COLUMNS: Record<Tier, ColKey[]> = {
-  full: ['sn', 'token', 'when', 'job', 'customer', 'where', 'amount', 'tech', 'status', 'actions'],
+  full: ['sn', 'token', 'when', 'job', 'customer', 'problem', 'amount', 'tech', 'status', 'actions'],
   compact: ['sn', 'token', 'when', 'job', 'customer', 'amount', 'tech', 'status', 'actions'],
   tight: ['sn', 'token', 'when', 'job', 'customer', 'amount', 'status', 'actions'],
 };
 /** Every column has a fixed width. Room left over is not given to one column but shared out as
  * equal gaps between all of them (the rows are `space-between`), so the space from one column to
- * the next is the same all along the table. Job, Customer and Address are the only ones that give
+ * the next is the same all along the table. Job, Customer and Description are the only ones that give
  * a little width back when the table is narrower than the sum. */
 export const TIER_WIDTH: Record<Tier, Partial<Record<ColKey, number>>> = {
-  full: { sn: 40, token: 112, when: 84, job: 220, customer: 210, where: 170, amount: 136, tech: 144, status: 228, actions: 244 },
+  full: { sn: 40, token: 112, when: 84, job: 220, customer: 180, problem: 200, amount: 136, tech: 144, status: 228, actions: 244 },
   compact: { sn: 40, token: 106, when: 84, job: 200, customer: 230, amount: 132, tech: 128, status: 212, actions: 236 },
   tight: { sn: 40, token: 100, when: 78, job: 190, customer: 220, amount: 128, status: 190, actions: 228 },
 };
 /** The columns that may shrink a little to fit; every other one keeps its width. */
-const SHRINKS: ColKey[] = ['job', 'customer', 'where'];
+const SHRINKS: ColKey[] = ['job', 'customer', 'problem'];
 export const TIER_GAP: Record<Tier, number> = { full: 12, compact: 10, tight: 8 };
 
 /** The My Jobs table gives the Assign button a column of its own, in front of Actions. The room for
@@ -66,7 +66,7 @@ export const HEAD_LABEL: Record<ColKey, string> = {
   when: 'Date',
   job: 'Job Description',
   customer: 'Customer',
-  where: 'Address',
+  problem: 'Description',
   amount: 'Amount',
   tech: 'Technician',
   status: 'Progress',
